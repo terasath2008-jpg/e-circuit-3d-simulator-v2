@@ -506,3 +506,57 @@ test('Varistor burns when a 30V surge hits it with no series resistor', () => {
   assert.ok(sim.newlyBurnedIds.includes('v1'));
   assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
 });
+
+/** Battery -> resistor -> IR LED, all in one loop (battery voltage set by caller) */
+function irLedLoop(batteryVolts: number, resistance: number) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = batteryVolts;
+  const r1 = createComponentInstance('resistor', 'r1', 2, 0);
+  r1.resistance = resistance;
+  const ir1 = createComponentInstance('ir_led', 'ir1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('ib1', 'bat', 'pos', 'r1', 'a'),
+    diodeLinkWire('ib2', 'r1', 'b', 'ir1', 'pos'),
+    diodeLinkWire('ib3', 'ir1', 'neg', 'bat', 'neg'),
+  ];
+  return { comps: [bat, r1, ir1], wires, irLed: ir1 };
+}
+
+test('IR LED lights with a resistor on 9V, drops about 1.3V and does not burn', () => {
+  const { comps, wires, irLed } = irLedLoop(9, 220);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['ir1'];
+  assert.equal(irLed.burned, false);
+  assert.equal(out.active, true);
+  assert.ok(out.voltageDrop > 1.2 && out.voltageDrop < 1.4, `IR drop ${out.voltageDrop}`);
+  assert.ok(out.current > 0.02 && out.current < 0.05, `IR current ${out.current}`);
+});
+
+test('IR LED burns when 9V goes straight across it with no resistor', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const ir1 = createComponentInstance('ir_led', 'ir1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('ib1', 'bat', 'pos', 'ir1', 'pos'),
+    diodeLinkWire('ib2', 'ir1', 'neg', 'bat', 'neg'),
+  ];
+  const sim = solveCircuit([bat, ir1], wires, true);
+  assert.equal(ir1.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('ir1'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});
+
+test('IR LED burns when 9V is put on it in reverse', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const r1 = createComponentInstance('resistor', 'r1', 2, 0);
+  r1.resistance = 220;
+  const ir1 = createComponentInstance('ir_led', 'ir1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('ib1', 'bat', 'pos', 'r1', 'a'),
+    diodeLinkWire('ib2', 'r1', 'b', 'ir1', 'neg'),
+    diodeLinkWire('ib3', 'ir1', 'pos', 'bat', 'neg'),
+  ];
+  solveCircuit([bat, r1, ir1], wires, true);
+  assert.equal(ir1.burned, true);
+});

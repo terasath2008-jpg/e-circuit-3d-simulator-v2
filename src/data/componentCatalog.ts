@@ -299,6 +299,25 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'LED',
     },
   },
+  ir_led: {
+    type: 'ir_led',
+    name: 'Infrared LED (IR)',
+    category: 'output',
+    shortDesc: 'Invisible light LED: sends infrared signals (like a TV remote), you cannot see its light',
+    pins: [
+      { id: 'pos', label: '+ (Anode)', polarity: '+', offset: [0.3, 0.16, 0] },
+      { id: 'neg', label: '- (Cathode)', polarity: '-', offset: [-0.3, 0.16, 0] },
+    ],
+    defaultVoltage: 1.3,
+    maxSafeVoltage: 5,
+    maxSafeCurrent: 0.1,
+    learn: {
+      functionDesc: 'An infrared LED conducts from + to - like a normal LED, but it gives out infrared light, which human eyes cannot see. It drops about 1.3V when on, and it can only take about 5V in reverse. Too much current burns it out, so it always needs a resistor.',
+      realLifeUse: 'TV and air conditioner remote controls, motion sensors, and night-vision cameras.',
+      howToConnect: 'Place it with + on the positive side and - on the negative side, with a 100Ω to 330Ω Resistor in series. Never connect it straight across the battery, and do not reverse it.',
+      symbolCode: 'IR LED',
+    },
+  },
   bulb: {
     type: 'bulb',
     name: 'Incandescent Glass Bulb',

@@ -107,6 +107,8 @@ function getLedForwardVoltage(color: string): number {
 const DIODE_FORWARD_VOLTAGE = 0.7;
 /** A zener holds this voltage across it when reverse-biased past breakdown */
 const ZENER_VOLTAGE = 5.1;
+/** An infrared LED drops about this much when on (invisible light, same one-way rule as a LED) */
+const IR_LED_FORWARD_VOLTAGE = 1.3;
 /** A varistor clamps any voltage above this (either direction) to about this value */
 const VARISTOR_CLAMP_VOLTAGE = 12;
 
@@ -347,6 +349,15 @@ export function solveCircuit(
           }
           break;
         }
+        case 'ir_led': {
+          // Same one-way rule as a LED, with a 1.3V drop (low internal resistance keeps the reading near 1.3V)
+          if (ledConductingMap.get(c.id) ?? false) {
+            stampVoltageSource(c.id, 'pos', 'neg', IR_LED_FORWARD_VOLTAGE, 1.5);
+          } else {
+            stampResistor(c.id, 'pos', 'neg', 1e7);
+          }
+          break;
+        }
         case 'diode': {
           // One-way valve: a fixed 0.7V drop when conducting, otherwise it blocks
           if (ledConductingMap.get(c.id) ?? false) {
@@ -514,10 +525,15 @@ export function solveCircuit(
     // Update nonlinear states for next iteration
     for (const c of components) {
       if (c.burned) continue;
-      if (c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) {
+      if (c.type === 'led' || c.type === 'ir_led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) {
         const va = nodeVoltages[getNet(c.id, 'pos')];
         const vb = nodeVoltages[getNet(c.id, 'neg')];
-        const vf = c.type === 'led' ? getLedForwardVoltage(c.color) : PIXEL_SCREEN_FORWARD_VOLTAGE;
+        const vf =
+          c.type === 'led'
+            ? getLedForwardVoltage(c.color)
+            : c.type === 'ir_led'
+              ? IR_LED_FORWARD_VOLTAGE
+              : PIXEL_SCREEN_FORWARD_VOLTAGE;
         const pictureChosen = !isPictureScreen(c.type) || pickedPictureIndex(c.id) >= 0;
         ledConductingMap.set(c.id, va - vb > vf * 0.95 && pictureChosen);
       } else if (c.type === 'diode') {
@@ -652,7 +668,7 @@ export function solveCircuit(
         ((c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
           absI > def.maxSafeCurrent &&
           absV > 3.2) ||
-        ((c.type === 'diode' || c.type === 'zener_diode') && absI > def.maxSafeCurrent) ||
+        ((c.type === 'diode' || c.type === 'zener_diode' || c.type === 'ir_led') && absI > def.maxSafeCurrent) ||
         (c.type === 'fuse' && absI > def.maxSafeCurrent) ||
         (c.type === 'varistor' && absI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {
@@ -675,7 +691,7 @@ export function solveCircuit(
     const active =
       !c.burned &&
       masterPowerOn &&
-      (c.type === 'led' || c.type === 'diode' || c.type === 'pixel_screen' || isPictureScreen(c.type)
+      (c.type === 'led' || c.type === 'ir_led' || c.type === 'diode' || c.type === 'pixel_screen' || isPictureScreen(c.type)
         ? (ledConductingMap.get(c.id) ?? false) && absI > 0.001
         : isSource
           ? absI > 0.001
@@ -688,7 +704,7 @@ export function solveCircuit(
 
     let intensity = 0;
     if (active) {
-      if (c.type === 'led') {
+      if (c.type === 'led' || c.type === 'ir_led') {
         intensity = Math.min(2.0, absI / 0.02);
       } else if (c.type === 'pixel_screen' || isPictureScreen(c.type)) {
         intensity = Math.min(2.0, absI / 0.06);

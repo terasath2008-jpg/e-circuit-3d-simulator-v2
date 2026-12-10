@@ -28,6 +28,7 @@ export type ComponentTypeId =
   | 'joystick'
   // Output Devices
   | 'led'
+  | 'ir_led'
   | 'bulb'
   | 'dc_fan'
   | 'dc_motor'

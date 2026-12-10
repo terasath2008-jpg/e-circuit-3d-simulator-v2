@@ -719,6 +719,32 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'ir_led': {
+      // Same shape as the LED, but the dome is dark (IR-pass glass) and it has no glow or light
+      group.add(makeBaseBoard(0.84, 0.1, 0.62, mats.matteBlackPlastic));
+      const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.06), mats.brushedSteel);
+      anvil.position.set(0, 0.2, 0);
+      const irDieMat = new THREE.MeshStandardMaterial({ color: 0x1c1c24, roughness: 0.3 });
+      localDisposables.push(irDieMat);
+      const die = new THREE.Mesh(new THREE.SphereGeometry(0.095, 14, 14), irDieMat);
+      die.position.set(0, 0.34, 0);
+      const irGlass = mats.clearGlass.clone();
+      irGlass.color = new THREE.Color(0x2a2a36);
+      localDisposables.push(irGlass);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 24), irGlass);
+      rim.position.y = 0.16;
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.26, 24), irGlass);
+      barrel.position.y = 0.32;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.175, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        irGlass
+      );
+      dome.position.y = 0.45;
+      dome.renderOrder = 5;
+      group.add(anvil, die, rim, barrel, dome);
+      break;
+    }
+
     case 'bulb': {
       group.add(makeBaseBoard(1.05, 0.1, 0.78, mats.matteBlackPlastic));
       const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.22, 24), mats.brass);
