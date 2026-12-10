@@ -1151,6 +1151,21 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'photodiode': {
+      // Small black can with a dark blue-tinted light window on top; no glow of its own
+      group.add(makeBaseBoard(0.95, 0.08, 0.7, mats.matteBlackPlastic));
+      const can = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.22, 24), mats.matteBlackPlastic);
+      can.position.y = 0.19;
+      can.castShadow = true;
+      const windowMat = mats.clearGlass.clone();
+      windowMat.color = new THREE.Color(0x1e3a8a);
+      localDisposables.push(windowMat);
+      const window = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 0.03, 24), windowMat);
+      window.position.y = 0.315;
+      group.add(can, window);
+      break;
+    }
+
     case 'thermistor': {
       group.add(makeBaseBoard(0.95, 0.08, 0.7, mats.matteBlackPlastic));
       const bead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 18, 18), mats.glossyBluePlastic);

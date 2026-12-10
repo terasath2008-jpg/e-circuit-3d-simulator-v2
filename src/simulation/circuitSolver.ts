@@ -193,6 +193,7 @@ export function solveCircuit(
   const ledConductingMap = new Map<string, boolean>();
   const zenerModeMap = new Map<string, 'fwd' | 'rev' | 'off'>();
   const varistorModeMap = new Map<string, 'pos' | 'neg' | 'off'>();
+  const photodiodeModeMap = new Map<string, 'fwd' | 'off'>();
 
   // Run 4 iterative passes for nonlinear elements (LED diodes, Relays, Inverters)
   let nodeVoltages = new Array<number>(numNets).fill(0);
@@ -412,6 +413,18 @@ export function solveCircuit(
           stampResistor(c.id, 'in', 'out', 0.05);
           break;
         }
+        case 'photodiode': {
+          // Forward it is a plain diode (0.7V). Reverse it is a resistor set by the light level:
+          // dark is almost open, bright light lets a steady current through.
+          if ((photodiodeModeMap.get(c.id) ?? 'off') === 'fwd') {
+            stampVoltageSource(c.id, 'pos', 'neg', DIODE_FORWARD_VOLTAGE, 0.5);
+          } else {
+            const light = Math.min(1, Math.max(0, c.sensorValue));
+            const rPhoto = 1 / (1e-7 + light * 1e-3);
+            stampResistor(c.id, 'neg', 'pos', rPhoto);
+          }
+          break;
+        }
         case 'varistor': {
           // Blocks at normal voltage; above the clamp it holds the voltage near 12V in either direction
           const vMode = varistorModeMap.get(c.id) ?? 'off';
@@ -547,6 +560,10 @@ export function solveCircuit(
           c.id,
           va - vb > DIODE_FORWARD_VOLTAGE * 0.95 ? 'fwd' : vb - va > ZENER_VOLTAGE * 0.95 ? 'rev' : 'off'
         );
+      } else if (c.type === 'photodiode') {
+        const va = nodeVoltages[getNet(c.id, 'pos')];
+        const vb = nodeVoltages[getNet(c.id, 'neg')];
+        photodiodeModeMap.set(c.id, va - vb > DIODE_FORWARD_VOLTAGE * 0.95 ? 'fwd' : 'off');
       } else if (c.type === 'varistor') {
         const va = nodeVoltages[getNet(c.id, 'a')];
         const vb = nodeVoltages[getNet(c.id, 'b')];
@@ -668,7 +685,8 @@ export function solveCircuit(
         ((c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
           absI > def.maxSafeCurrent &&
           absV > 3.2) ||
-        ((c.type === 'diode' || c.type === 'zener_diode' || c.type === 'ir_led') && absI > def.maxSafeCurrent) ||
+        ((c.type === 'diode' || c.type === 'zener_diode' || c.type === 'ir_led' || c.type === 'photodiode') &&
+          absI > def.maxSafeCurrent) ||
         (c.type === 'fuse' && absI > def.maxSafeCurrent) ||
         (c.type === 'varistor' && absI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {

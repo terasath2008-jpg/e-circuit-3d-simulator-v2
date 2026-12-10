@@ -560,3 +560,66 @@ test('IR LED burns when 9V is put on it in reverse', () => {
   solveCircuit([bat, r1, ir1], wires, true);
   assert.equal(ir1.burned, true);
 });
+
+/** Battery -> photodiode (reverse, light set by caller) -> resistor -> battery; or forward when `forward` */
+function photodiodeLoop(light: number, batteryVolts: number, forward = false) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = batteryVolts;
+  const pd = createComponentInstance('photodiode', 'pd1', 2, 0);
+  pd.sensorValue = light;
+  const r1 = createComponentInstance('resistor', 'r1', 4, 0);
+  r1.resistance = 220;
+  const wires: WireInstance[] = forward
+    ? [
+        diodeLinkWire('pb1', 'bat', 'pos', 'pd1', 'pos'),
+        diodeLinkWire('pb2', 'pd1', 'neg', 'r1', 'a'),
+        diodeLinkWire('pb3', 'r1', 'b', 'bat', 'neg'),
+      ]
+    : [
+        diodeLinkWire('pb1', 'bat', 'pos', 'pd1', 'neg'),
+        diodeLinkWire('pb2', 'pd1', 'pos', 'r1', 'a'),
+        diodeLinkWire('pb3', 'r1', 'b', 'bat', 'neg'),
+      ];
+  return { comps: [bat, pd, r1], wires, photo: pd };
+}
+
+test('Photodiode in the dark (reverse) lets almost no current through', () => {
+  const { comps, wires, photo } = photodiodeLoop(0, 9);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(photo.burned, false);
+  assert.ok(Math.abs(sim.components['pd1'].current) < 0.0001, `dark current ${sim.components['pd1'].current}`);
+});
+
+test('Photodiode in bright light (reverse) passes more current, and more than in dim light', () => {
+  const bright = photodiodeLoop(1, 9);
+  const brightSim = solveCircuit(bright.comps, bright.wires, true);
+  const dim = photodiodeLoop(0.5, 9);
+  const dimSim = solveCircuit(dim.comps, dim.wires, true);
+  const iBright = Math.abs(brightSim.components['pd1'].current);
+  const iDim = Math.abs(dimSim.components['pd1'].current);
+  assert.equal(bright.photo.burned, false);
+  assert.ok(iBright > 0.005 && iBright < 0.01, `bright current ${iBright}`);
+  assert.ok(iBright > iDim, `bright ${iBright} should beat dim ${iDim}`);
+});
+
+test('Photodiode forward with a resistor works like a diode (about 0.7V drop) and does not burn', () => {
+  const { comps, wires, photo } = photodiodeLoop(0.75, 9, true);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['pd1'];
+  assert.equal(photo.burned, false);
+  assert.ok(out.voltageDrop > 0.6 && out.voltageDrop < 0.8, `forward drop ${out.voltageDrop}`);
+});
+
+test('Photodiode burns when 9V goes straight across it forward with no resistor', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const pd = createComponentInstance('photodiode', 'pd1', 2, 0);
+  pd.sensorValue = 0.75;
+  const wires: WireInstance[] = [
+    diodeLinkWire('pb1', 'bat', 'pos', 'pd1', 'pos'),
+    diodeLinkWire('pb2', 'pd1', 'neg', 'bat', 'neg'),
+  ];
+  const sim = solveCircuit([bat, pd], wires, true);
+  assert.equal(pd.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('pd1'));
+});

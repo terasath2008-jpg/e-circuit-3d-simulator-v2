@@ -671,6 +671,24 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'LDR',
     },
   },
+  photodiode: {
+    type: 'photodiode',
+    name: 'Photodiode (Light Sensor)',
+    category: 'passive',
+    shortDesc: 'Light-sensing diode: in reverse it lets more current through as light gets brighter',
+    pins: [
+      { id: 'pos', label: '+ (Anode)', polarity: '+', offset: [-0.3, 0.16, 0] },
+      { id: 'neg', label: '- (Cathode)', polarity: '-', offset: [0.3, 0.16, 0] },
+    ],
+    maxSafeVoltage: 12,
+    maxSafeCurrent: 0.1,
+    learn: {
+      functionDesc: 'A photodiode is a diode with a window for light. When it is reverse-biased (its - side on the + of the supply), the current through it grows with the light: in the dark it almost blocks, in bright light it lets a steady current pass. Forward (+ to -), it works like a normal diode with a 0.7V drop. Adjust Light Intensity in the Inspector.',
+      realLifeUse: 'Light meters in cameras, auto-brightness on phones and screens, smoke detectors, and light-beam sensors on barcode readers.',
+      howToConnect: 'Connect its - side to the + of the supply, and its + side through a resistor to the - of the supply. Use a resistor so the current stays small.',
+      symbolCode: 'PD',
+    },
+  },
   thermistor: {
     type: 'thermistor',
     name: 'NTC Thermistor',

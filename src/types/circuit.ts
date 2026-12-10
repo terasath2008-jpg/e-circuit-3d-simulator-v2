@@ -44,6 +44,7 @@ export type ComponentTypeId =
   | 'inductor'
   | 'potentiometer'
   | 'ldr_sensor'
+  | 'photodiode'
   | 'thermistor'
   | 'pir_sensor'
   | 'diode'

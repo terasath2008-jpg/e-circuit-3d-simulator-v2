@@ -192,6 +192,7 @@ export const InspectorLearnPanel: React.FC<InspectorLearnPanelProps> = ({
         {/* Sensors (Solar, LDR, Thermistor, PIR) */}
         {(component.type === 'solar_panel' ||
           component.type === 'ldr_sensor' ||
+          component.type === 'photodiode' ||
           component.type === 'thermistor' ||
           component.type === 'pir_sensor') && (
           <div className="space-y-1">
