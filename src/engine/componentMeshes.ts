@@ -1405,6 +1405,8 @@ export function buildComponentVisual(
   };
 }
 
+const _ledColor = new THREE.Color();
+
 export function updateComponentVisual(
   vis: BuiltComponentVisual,
   comp: ComponentInstance,
@@ -1497,9 +1499,9 @@ export function updateComponentVisual(
       gm.emissiveIntensity = 0;
       gm.color.setHex(0x1e293b);
     } else if (comp.type === 'led') {
-      const c = new THREE.Color(comp.color || '#ef4444');
-      gm.color.copy(c);
-      gm.emissive.copy(c);
+      _ledColor.set(comp.color || '#ef4444');
+      gm.color.copy(_ledColor);
+      gm.emissive.copy(_ledColor);
       gm.emissiveIntensity = active ? Math.min(4.2, 0.8 + intensity * 2.4) : 0.12;
     } else if (comp.type === 'bulb') {
       gm.emissiveIntensity = active ? Math.min(5.0, 0.6 + intensity * 3.0) : 0.05;

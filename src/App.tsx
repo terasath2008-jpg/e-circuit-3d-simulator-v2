@@ -235,6 +235,12 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, []);
 
+  // Moving a part does not change the circuit, so the solver only re-runs when something electrical changes.
+  const circuitKey = useMemo(
+    () => JSON.stringify(components.map(({ x: _x, z: _z, ...rest }) => rest)),
+    [components]
+  );
+
   // Run physics solver whenever circuit state changes
   const simResult: CircuitSimulationResult = useMemo(() => {
     return solveCircuit(
@@ -245,7 +251,8 @@ export default function App() {
       useMasterVoltage ? masterVoltage : undefined,
       resistanceScale
     );
-  }, [components, wires, masterPowerOn, useMasterVoltage, masterVoltage, resistanceScale]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [circuitKey, wires, masterPowerOn, useMasterVoltage, masterVoltage, resistanceScale]);
 
   // Sound feedback for faults & continuous motors/buzzers
   const prevShortRef = useRef(false);

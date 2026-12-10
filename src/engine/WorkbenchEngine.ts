@@ -121,6 +121,9 @@ export class WorkbenchEngine {
   private dragOffset = new THREE.Vector3();
   private wiringFrom: { compId: string; pinId: string; worldPos: THREE.Vector3 } | null = null;
   private hoveredPinKey: string | null = null;
+  // Pointer moves are batched and sent once per frame, so React re-renders at most once per frame.
+  private pendingDrag: { compId: string; x: number; z: number } | null = null;
+  private pendingHover: { label: string; polarity?: string; x: number; y: number } | null | undefined = undefined;
   private pointerDownPos = { x: 0, y: 0 };
   private isPointerDown = false;
 
@@ -162,7 +165,11 @@ export class WorkbenchEngine {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.22;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
+    // Phones have very dense screens; a lower cap keeps them smooth with little visible change.
+    const isTouchOnly = window.matchMedia('(pointer: coarse)').matches;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isTouchOnly ? 1.5 : 2)
+    );
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -705,7 +712,7 @@ export class WorkbenchEngine {
         if (pt) {
           const nx = this.snapCoord(pt.x + this.dragOffset.x);
           const nz = this.snapCoord(pt.z + this.dragOffset.z);
-          this.callbacks.onMoveComponent(this.draggingCompId, nx, nz);
+          this.pendingDrag = { compId: this.draggingCompId, x: nx, z: nz };
         }
         return;
       }
@@ -727,18 +734,18 @@ export class WorkbenchEngine {
         const k = `${ud.compId}::${ud.pinId}`;
         this.hoveredPinKey = k;
         this.updatePinHighlights(k);
-        this.callbacks.onHoverPin({
+        this.pendingHover = {
           label: ud.label,
           polarity: ud.polarity,
           x: e.clientX,
           y: e.clientY,
-        });
+        };
         dom.style.cursor = 'crosshair';
       } else {
         if (this.hoveredPinKey !== null) {
           this.hoveredPinKey = null;
           this.updatePinHighlights(null);
-          this.callbacks.onHoverPin(null);
+          this.pendingHover = null;
         }
         const compHit = hits.find((h) => h.object.userData?.isComponentHitBox);
         dom.style.cursor = this.pendingPlaceType ? 'copy' : compHit ? 'grab' : 'default';
@@ -746,6 +753,7 @@ export class WorkbenchEngine {
     };
 
     const onPointerUp = (e: PointerEvent) => {
+      this.flushPointerUpdates();
       this.isPointerDown = false;
       this.controls.enabled = true;
 
@@ -868,8 +876,22 @@ export class WorkbenchEngine {
     this.frameId = window.setTimeout(poll, 5);
   }
 
+  private flushPointerUpdates() {
+    if (this.pendingDrag) {
+      const { compId, x, z } = this.pendingDrag;
+      this.pendingDrag = null;
+      this.callbacks.onMoveComponent(compId, x, z);
+    }
+    if (this.pendingHover !== undefined) {
+      const info = this.pendingHover;
+      this.pendingHover = undefined;
+      this.callbacks.onHoverPin(info);
+    }
+  }
+
   private tick = () => {
     if (this.disposed) return;
+    this.flushPointerUpdates();
     const rawDt = this.clock.getDelta();
     const dt = Math.min(rawDt, 0.05);
     this.elapsed += dt;
