@@ -318,6 +318,27 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'IR LED',
     },
   },
+  rgb_led: {
+    type: 'rgb_led',
+    name: 'RGB LED (Red, Green, Blue)',
+    category: 'output',
+    shortDesc: 'Three colour LEDs in one case: mix red, green and blue to make many colours',
+    pins: [
+      { id: 'red', label: 'Red (+)', polarity: '+', offset: [-0.36, 0.16, 0.2] },
+      { id: 'green', label: 'Green (+)', polarity: '+', offset: [-0.12, 0.16, 0.2] },
+      { id: 'blue', label: 'Blue (+)', polarity: '+', offset: [0.12, 0.16, 0.2] },
+      { id: 'common', label: '- (Common)', polarity: '-', offset: [0.36, 0.16, 0.2] },
+    ],
+    defaultVoltage: 2.2,
+    maxSafeVoltage: 5,
+    maxSafeCurrent: 0.02,
+    learn: {
+      functionDesc: 'An RGB LED is three tiny LEDs (red, green and blue) inside one clear case. Each colour has its own + leg, and all three share one - leg, called the common leg. Light one colour, two, or all three, and the mix makes many other colours, like white or purple. Each colour lets current pass only from + to -.',
+      realLifeUse: 'Mood lights, phone and computer status lights, decorative light strips, and colour-changing party lights.',
+      howToConnect: 'Connect the - (Common) leg to the negative side of the battery. Put a resistor on each colour leg you use, 470Ω or more at 9V, so each colour gets a safe current. Never connect a colour leg straight to the battery, and do not reverse it.',
+      symbolCode: 'RGB',
+    },
+  },
   bulb: {
     type: 'bulb',
     name: 'Incandescent Glass Bulb',

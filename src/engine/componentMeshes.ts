@@ -745,6 +745,48 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'rgb_led': {
+      // One clear dome with three colour dies in a small triangle: red, green and blue
+      group.add(makeBaseBoard(0.84, 0.1, 0.62, mats.matteBlackPlastic));
+      const anvil = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.2, 0.06), mats.brushedSteel);
+      anvil.position.set(0, 0.2, 0);
+      const rgbGlass = mats.clearGlass.clone();
+      rgbGlass.color = new THREE.Color(0xf5f5f5);
+      localDisposables.push(rgbGlass);
+      const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.21, 0.06, 24), rgbGlass);
+      rim.position.y = 0.16;
+      const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.26, 24), rgbGlass);
+      barrel.position.y = 0.32;
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(0.175, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        rgbGlass
+      );
+      dome.position.y = 0.45;
+      dome.renderOrder = 5;
+      group.add(anvil, rim, barrel, dome);
+
+      const dieLayout: Array<{ channel: 'red' | 'green' | 'blue'; color: number; x: number; z: number }> = [
+        { channel: 'red', color: 0xef4444, x: -0.08, z: -0.04 },
+        { channel: 'green', color: 0x22c55e, x: 0.08, z: -0.04 },
+        { channel: 'blue', color: 0x3b82f6, x: 0, z: 0.08 },
+      ];
+      for (const d of dieLayout) {
+        const dieMat = new THREE.MeshStandardMaterial({
+          color: d.color,
+          emissive: d.color,
+          emissiveIntensity: 0.12,
+          roughness: 0.2,
+        });
+        dieMat.userData.channel = d.channel;
+        glowMats.push(dieMat);
+        localDisposables.push(dieMat);
+        const die = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), dieMat);
+        die.position.set(d.x, 0.34, d.z);
+        group.add(die);
+      }
+      break;
+    }
+
     case 'bulb': {
       group.add(makeBaseBoard(1.05, 0.1, 0.78, mats.matteBlackPlastic));
       const socket = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.25, 0.22, 24), mats.brass);
@@ -1601,6 +1643,13 @@ export function updateComponentVisual(
       gm.color.copy(_ledColor);
       gm.emissive.copy(_ledColor);
       gm.emissiveIntensity = active ? Math.min(4.2, 0.8 + intensity * 2.4) : 0.12;
+    } else if (comp.type === 'rgb_led') {
+      // Each die lights only when its own colour leg has enough voltage across it
+      const channel = gm.userData.channel as string | undefined;
+      const pv = simOut?.pinVoltages;
+      const drop = channel && pv ? (pv[channel] ?? 0) - (pv['common'] ?? 0) : 0;
+      const on = active && drop > 1.0;
+      gm.emissiveIntensity = on ? Math.min(4.2, 0.8 + intensity * 2.4) : 0.12;
     } else if (comp.type === 'bulb') {
       gm.emissiveIntensity = active ? Math.min(5.0, 0.6 + intensity * 3.0) : 0.05;
     } else if (comp.type === 'heater_coil' || comp.type === 'soldering_iron') {

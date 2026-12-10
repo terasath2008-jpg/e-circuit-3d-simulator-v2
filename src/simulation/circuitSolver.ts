@@ -103,6 +103,9 @@ function getLedForwardVoltage(color: string): number {
   return 2.9; // blue, white, rgb
 }
 
+/** The three colour dies inside one RGB LED; each one is a LED from its own pin to the common (-) pin */
+const RGB_LED_CHANNELS = ['red', 'green', 'blue'] as const;
+
 /** A silicon diode starts to conduct at about 0.7 V from (+) to (-) and blocks in reverse */
 const DIODE_FORWARD_VOLTAGE = 0.7;
 /** A zener holds this voltage across it when reverse-biased past breakdown */
@@ -359,6 +362,17 @@ export function solveCircuit(
           }
           break;
         }
+        case 'rgb_led': {
+          // Three colour LEDs sharing one common (-) leg; each colour is one-way like a LED
+          for (const ch of RGB_LED_CHANNELS) {
+            if (ledConductingMap.get(`${c.id}#${ch}`) ?? false) {
+              stampVoltageSource(c.id, ch, 'common', getLedForwardVoltage(ch), 1.5);
+            } else {
+              stampResistor(c.id, ch, 'common', 1e7);
+            }
+          }
+          break;
+        }
         case 'diode': {
           // One-way valve: a fixed 0.7V drop when conducting, otherwise it blocks
           if (ledConductingMap.get(c.id) ?? false) {
@@ -549,6 +563,12 @@ export function solveCircuit(
               : PIXEL_SCREEN_FORWARD_VOLTAGE;
         const pictureChosen = !isPictureScreen(c.type) || pickedPictureIndex(c.id) >= 0;
         ledConductingMap.set(c.id, va - vb > vf * 0.95 && pictureChosen);
+      } else if (c.type === 'rgb_led') {
+        const vCommon = nodeVoltages[getNet(c.id, 'common')];
+        for (const ch of RGB_LED_CHANNELS) {
+          const vCh = nodeVoltages[getNet(c.id, ch)];
+          ledConductingMap.set(`${c.id}#${ch}`, vCh - vCommon > getLedForwardVoltage(ch) * 0.95);
+        }
       } else if (c.type === 'diode') {
         const va = nodeVoltages[getNet(c.id, 'pos')];
         const vb = nodeVoltages[getNet(c.id, 'neg')];
@@ -622,6 +642,7 @@ export function solveCircuit(
     const v1 = p1 ? pinVoltages[p1] ?? 0 : 0;
     let vDrop = v0 - v1;
     let current = 0;
+    let rgbChannelAmps: number[] = [];
 
     if (c.type === 'transformer') {
       const vp = (pinVoltages['p1'] ?? 0) - (pinVoltages['p2'] ?? 0);
@@ -641,12 +662,20 @@ export function solveCircuit(
     } else if (c.type === 'relay_module') {
       vDrop = (pinVoltages['coil_pos'] ?? 0) - (pinVoltages['coil_neg'] ?? 0);
       current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'com')) ?? 0);
+    } else if (c.type === 'rgb_led') {
+      // Voltage reading: the colour with the biggest drop; current: all three colours added up
+      const chanV = RGB_LED_CHANNELS.map((ch) => (pinVoltages[ch] ?? 0) - (pinVoltages['common'] ?? 0));
+      vDrop = chanV.reduce((best, v) => (Math.abs(v) > Math.abs(best) ? v : best), 0);
+      rgbChannelAmps = RGB_LED_CHANNELS.map((ch) => Math.abs(pinCurrentIntoNet.get(pinKey(c.id, ch)) ?? 0));
+      current = rgbChannelAmps.reduce((sum, i) => sum + i, 0);
     } else if (p0 && p1) {
       current = -(pinCurrentIntoNet.get(pinKey(c.id, p0)) ?? 0);
     }
 
     const absV = Math.abs(vDrop);
     const absI = Math.abs(current);
+    const rgbWorstI = Math.max(0, ...rgbChannelAmps);
+    const rgbAnyOn = RGB_LED_CHANNELS.some((ch) => ledConductingMap.get(`${c.id}#${ch}`) ?? false);
     const powerWatts = absV * absI;
     const isSource = POWER_SOURCE_TYPES.has(c.type);
 
@@ -688,7 +717,8 @@ export function solveCircuit(
         ((c.type === 'diode' || c.type === 'zener_diode' || c.type === 'ir_led' || c.type === 'photodiode') &&
           absI > def.maxSafeCurrent) ||
         (c.type === 'fuse' && absI > def.maxSafeCurrent) ||
-        (c.type === 'varistor' && absI > def.maxSafeCurrent);
+        (c.type === 'varistor' && absI > def.maxSafeCurrent) ||
+        (c.type === 'rgb_led' && rgbWorstI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {
         overVoltage = true;
         c.burned = true;
@@ -698,6 +728,9 @@ export function solveCircuit(
           c.burnReason = exceedsI
             ? `Over-current (${(absI * 1000).toFixed(0)}mA > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor!`
             : `Over-voltage (${absV.toFixed(1)}V > ${def.maxSafeVoltage}V max)`;
+          if (exceedsI && c.type === 'rgb_led') {
+            c.burnReason = `Over-current (${(rgbWorstI * 1000).toFixed(0)}mA on one colour > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor on that colour leg!`;
+          }
         }
         newlyBurned = true;
         newlyBurnedIds.push(c.id);
@@ -709,7 +742,9 @@ export function solveCircuit(
     const active =
       !c.burned &&
       masterPowerOn &&
-      (c.type === 'led' || c.type === 'ir_led' || c.type === 'diode' || c.type === 'pixel_screen' || isPictureScreen(c.type)
+      (c.type === 'rgb_led'
+        ? rgbAnyOn && absI > 0.001
+        : c.type === 'led' || c.type === 'ir_led' || c.type === 'diode' || c.type === 'pixel_screen' || isPictureScreen(c.type)
         ? (ledConductingMap.get(c.id) ?? false) && absI > 0.001
         : isSource
           ? absI > 0.001
@@ -724,6 +759,8 @@ export function solveCircuit(
     if (active) {
       if (c.type === 'led' || c.type === 'ir_led') {
         intensity = Math.min(2.0, absI / 0.02);
+      } else if (c.type === 'rgb_led') {
+        intensity = Math.min(2.0, absI / 0.04);
       } else if (c.type === 'pixel_screen' || isPictureScreen(c.type)) {
         intensity = Math.min(2.0, absI / 0.06);
       } else if (c.type === 'bulb' || c.type === 'heater_coil' || c.type === 'soldering_iron') {

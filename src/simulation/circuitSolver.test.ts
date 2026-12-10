@@ -623,3 +623,75 @@ test('Photodiode burns when 9V goes straight across it forward with no resistor'
   assert.equal(pd.burned, true);
   assert.ok(sim.newlyBurnedIds.includes('pd1'));
 });
+
+/** Battery -> one resistor per colour -> RGB LED colour legs; common leg goes back to battery (-) */
+function rgbLedLoop(colours: Array<'red' | 'green' | 'blue'>, resistance: number, batteryVolts = 9) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = batteryVolts;
+  const rgb = createComponentInstance('rgb_led', 'rgb1', 6, 0);
+  const comps = [bat, rgb];
+  const wires: WireInstance[] = [];
+  colours.forEach((colour, i) => {
+    const r = createComponentInstance('resistor', `r_${colour}`, 2, i);
+    r.resistance = resistance;
+    comps.push(r);
+    wires.push(diodeLinkWire(`rw_in_${colour}`, 'bat', 'pos', `r_${colour}`, 'a'));
+    wires.push(diodeLinkWire(`rw_out_${colour}`, `r_${colour}`, 'b', 'rgb1', colour));
+  });
+  wires.push(diodeLinkWire('rw_common', 'rgb1', 'common', 'bat', 'neg'));
+  return { comps, wires, rgb };
+}
+
+test('RGB LED red colour lights on 9V with a 470 ohm resistor and does not burn', () => {
+  const { comps, wires, rgb } = rgbLedLoop(['red'], 470);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['rgb1'];
+  assert.equal(rgb.burned, false);
+  assert.equal(out.active, true);
+  assert.ok(out.voltageDrop > 1.5 && out.voltageDrop < 2.2, `red drop ${out.voltageDrop}`);
+  assert.ok(out.current > 0.01 && out.current < 0.02, `red current ${out.current}`);
+});
+
+test('RGB LED mixes all three colours on 9V with 470 ohm each and does not burn', () => {
+  const { comps, wires, rgb } = rgbLedLoop(['red', 'green', 'blue'], 470);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['rgb1'];
+  assert.equal(rgb.burned, false);
+  assert.equal(out.active, true);
+  assert.ok(out.current > 0.035 && out.current < 0.05, `total current ${out.current}`);
+});
+
+test('RGB LED burns when one colour gets too much current (100 ohm on 9V)', () => {
+  const { comps, wires, rgb } = rgbLedLoop(['green'], 100);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(rgb.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('rgb1'));
+  assert.match(rgb.burnReason ?? '', /Over-current/);
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});
+
+test('RGB LED burns when 9V goes straight onto a colour leg with no resistor', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const rgb = createComponentInstance('rgb_led', 'rgb1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('rd1', 'bat', 'pos', 'rgb1', 'red'),
+    diodeLinkWire('rd2', 'rgb1', 'common', 'bat', 'neg'),
+  ];
+  const sim = solveCircuit([bat, rgb], wires, true);
+  assert.equal(rgb.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('rgb1'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});
+
+test('RGB LED burns when 9V is put on a colour leg in reverse', () => {
+  const { comps, wires, rgb } = rgbLedLoop(['blue'], 470);
+  // Flip the colour leg and the common leg so the battery pushes backwards through the blue die
+  const flipped = wires.map((w) => {
+    if (w.id === 'rw_out_blue') return diodeLinkWire('rw_out_blue', 'r_blue', 'b', 'rgb1', 'common');
+    if (w.id === 'rw_common') return diodeLinkWire('rw_common', 'rgb1', 'blue', 'bat', 'neg');
+    return w;
+  });
+  solveCircuit(comps, flipped, true);
+  assert.equal(rgb.burned, true);
+});

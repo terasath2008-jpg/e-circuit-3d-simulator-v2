@@ -29,6 +29,7 @@ export type ComponentTypeId =
   // Output Devices
   | 'led'
   | 'ir_led'
+  | 'rgb_led'
   | 'bulb'
   | 'dc_fan'
   | 'dc_motor'
