@@ -214,6 +214,36 @@ interface PictureDots {
   unlitMat: THREE.MeshStandardMaterial;
 }
 
+interface MonitorScreen {
+  canvas: HTMLCanvasElement;
+  tex: THREE.CanvasTexture;
+  mat: THREE.MeshStandardMaterial;
+  /** Picture currently painted on the glass, -1 when dark */
+  shown: number;
+}
+
+const MONITOR_PICTURE_COLORS = ['#ff3b5c', '#ffd21f', '#3ddc84', '#4fc3ff'];
+
+/** Paints the chosen picture large on the monitor glass (a centred square on a dark screen) */
+function drawMonitorPicture(canvas: HTMLCanvasElement, shown: number) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#05080c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  const picture = shown >= 0 ? PICTURE_SCREEN_PICTURES[shown] : undefined;
+  if (!picture) return;
+  const cell = canvas.height / 8;
+  const left = (canvas.width - canvas.height) / 2;
+  ctx.fillStyle = MONITOR_PICTURE_COLORS[shown];
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      if (picture[row][col] === '#') {
+        ctx.fillRect(left + col * cell + cell * 0.06, row * cell + cell * 0.06, cell * 0.88, cell * 0.88);
+      }
+    }
+  }
+}
+
 export interface BuiltComponentVisual {
   group: THREE.Group;
   pinVisuals: Map<string, PinVisual>;
@@ -231,6 +261,7 @@ export interface BuiltComponentVisual {
   displayTex?: THREE.CanvasTexture;
   resistorBodyMat?: THREE.MeshStandardMaterial;
   pictureDots?: PictureDots;
+  monitor?: MonitorScreen;
   lastResistorOhms?: number;
   lastDisplayTime?: number;
   dispose: () => void;
@@ -346,6 +377,7 @@ export function buildComponentVisual(
   let displayTex: THREE.CanvasTexture | undefined;
   let resistorBodyMat: THREE.MeshStandardMaterial | undefined;
   let pictureDots: PictureDots | undefined;
+  let monitor: MonitorScreen | undefined;
 
   addShadowDisc(group, mats, 1.85, 1.55);
 
@@ -900,6 +932,55 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'monitor_16_9': {
+      // Widescreen: thin bezel, glossy black glass with a mild glare, slim back and a stand. Pick pins sit on the foot.
+      group.add(makeBaseBoard(1.6, 0.1, 0.7, mats.matteBlackPlastic));
+      const neck = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.3, 0.06), mats.matteBlackPlastic);
+      neck.position.set(0, 0.25, -0.1);
+      const backShell = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.8, 0.1), mats.matteBlackPlastic);
+      backShell.position.set(0, 0.72, -0.08);
+      const bezelMat = new THREE.MeshStandardMaterial({ color: 0x0b0d12, metalness: 0.1, roughness: 0.45 });
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.36, 0.8, 0.05), bezelMat);
+      bezel.position.set(0, 0.72, 0.005);
+      const canvas = document.createElement('canvas');
+      canvas.width = 1024;
+      canvas.height = 576;
+      drawMonitorPicture(canvas, -1);
+      const monitorTex = new THREE.CanvasTexture(canvas);
+      monitorTex.colorSpace = THREE.SRGBColorSpace;
+      monitorTex.anisotropy = mats.maxAnisotropy;
+      const glassMat = new THREE.MeshStandardMaterial({
+        color: 0xffffff,
+        map: monitorTex,
+        emissive: 0xffffff,
+        emissiveMap: monitorTex,
+        emissiveIntensity: 0,
+        roughness: 0.2,
+        metalness: 0,
+      });
+      const glass = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.72), glassMat);
+      glass.position.set(0, 0.72, 0.035);
+      const glareCanvas = document.createElement('canvas');
+      glareCanvas.width = 256;
+      glareCanvas.height = 144;
+      const glareCtx = glareCanvas.getContext('2d');
+      if (glareCtx) {
+        const sheen = glareCtx.createLinearGradient(0, 0, 256, 144);
+        sheen.addColorStop(0, 'rgba(255,255,255,0.9)');
+        sheen.addColorStop(0.45, 'rgba(255,255,255,0)');
+        glareCtx.fillStyle = sheen;
+        glareCtx.fillRect(0, 0, 256, 144);
+      }
+      const glareTex = new THREE.CanvasTexture(glareCanvas);
+      const glareMat = new THREE.MeshBasicMaterial({ map: glareTex, transparent: true, opacity: 0.1, depthWrite: false });
+      const glare = new THREE.Mesh(new THREE.PlaneGeometry(1.28, 0.72), glareMat);
+      glare.position.set(0, 0.72, 0.038);
+      localDisposables.push(bezelMat, monitorTex, glassMat, glareTex, glareMat);
+      group.add(neck, backShell, bezel, glass, glare);
+      monitor = { canvas, tex: monitorTex, mat: glassMat, shown: -1 };
+      break;
+    }
+
     // --- PASSIVE COMPONENTS ---
     case 'resistor': {
       group.add(makeBaseBoard(1.32, 0.08, 0.56, mats.matteBlackPlastic));
@@ -1289,11 +1370,12 @@ export function buildComponentVisual(
   group.add(selectionRing);
 
   // Invisible HitBox for fast raycasting
+  const isMonitor = comp.type === 'monitor_16_9';
   const hitBox = new THREE.Mesh(
-    new THREE.BoxGeometry(1.6, 0.9, 1.3),
+    isMonitor ? new THREE.BoxGeometry(1.6, 1.2, 0.9) : new THREE.BoxGeometry(1.6, 0.9, 1.3),
     new THREE.MeshBasicMaterial({ visible: false })
   );
-  hitBox.position.y = 0.45;
+  hitBox.position.y = isMonitor ? 0.6 : 0.45;
   hitBox.userData = { isComponentHitBox: true, compId: comp.id };
   group.add(hitBox);
 
@@ -1314,6 +1396,7 @@ export function buildComponentVisual(
     displayTex,
     resistorBodyMat,
     pictureDots,
+    monitor,
     lastResistorOhms: comp.resistance,
     lastDisplayTime: -1,
     dispose: () => {
@@ -1436,6 +1519,17 @@ export function updateComponentVisual(
     for (const cell of vis.pictureDots.cells) {
       const lit = picture !== undefined && picture[cell.row][cell.col] === '#';
       cell.mesh.material = lit ? vis.pictureDots.litMat : vis.pictureDots.unlitMat;
+    }
+  }
+
+  // Monitor 16:9: paint the chosen picture on the glass (only when it changes)
+  if (vis.monitor) {
+    const shown = active ? (simOut?.pictureShown ?? -1) : -1;
+    if (shown !== vis.monitor.shown) {
+      vis.monitor.shown = shown;
+      drawMonitorPicture(vis.monitor.canvas, shown);
+      vis.monitor.tex.needsUpdate = true;
+      vis.monitor.mat.emissiveIntensity = shown >= 0 ? 0.6 : 0;
     }
   }
 

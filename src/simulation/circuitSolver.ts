@@ -111,6 +111,9 @@ const PICTURE_PICK_VOLTAGE = 2.5;
 const PICTURE_PICK_PINS = ['pick1', 'pick2', 'pick3', 'pick4'] as const;
 /** Each Pick pin is pulled down to the screen's (-) so an open switch reads as 0 V */
 const PICTURE_PICK_PULLDOWN = 1e4;
+/** The Monitor 16:9 follows exactly the same Pick rule as the Picture Screen */
+const isPictureScreen = (type: string): boolean =>
+  type === 'picture_screen' || type === 'monitor_16_9';
 
 interface BranchStamp {
   compId: string;
@@ -336,8 +339,9 @@ export function solveCircuit(
           break;
         }
         case 'pixel_screen':
-        case 'picture_screen': {
-          if (c.type === 'picture_screen') {
+        case 'picture_screen':
+        case 'monitor_16_9': {
+          if (isPictureScreen(c.type)) {
             // Stamped straight into the matrix (no branch entry), so pin currents stay unchanged
             for (const pin of PICTURE_PICK_PINS) {
               const a = getNet(c.id, pin);
@@ -463,11 +467,11 @@ export function solveCircuit(
     // Update nonlinear states for next iteration
     for (const c of components) {
       if (c.burned) continue;
-      if (c.type === 'led' || c.type === 'pixel_screen' || c.type === 'picture_screen') {
+      if (c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) {
         const va = nodeVoltages[getNet(c.id, 'pos')];
         const vb = nodeVoltages[getNet(c.id, 'neg')];
         const vf = c.type === 'led' ? getLedForwardVoltage(c.color) : PIXEL_SCREEN_FORWARD_VOLTAGE;
-        const pictureChosen = c.type !== 'picture_screen' || pickedPictureIndex(c.id) >= 0;
+        const pictureChosen = !isPictureScreen(c.type) || pickedPictureIndex(c.id) >= 0;
         ledConductingMap.set(c.id, va - vb > vf * 0.95 && pictureChosen);
       } else if (c.type === 'relay_module') {
         const va = nodeVoltages[getNet(c.id, 'coil_pos')];
@@ -578,11 +582,11 @@ export function solveCircuit(
     let newlyBurned = false;
     let overVoltage = false;
     // A Picture Screen with no picture chosen draws nothing, so it is not burned by voltage alone
-    const pictureIdle = c.type === 'picture_screen' && pickedPictureIndex(c.id) < 0;
+    const pictureIdle = isPictureScreen(c.type) && pickedPictureIndex(c.id) < 0;
     if (!isSource && !c.burned && masterPowerOn && !pictureIdle) {
       const exceedsV = absV > def.maxSafeVoltage;
       const exceedsI =
-        (c.type === 'led' || c.type === 'pixel_screen' || c.type === 'picture_screen') &&
+        (c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
         absI > def.maxSafeCurrent &&
         absV > 3.2;
       if (exceedsV || exceedsI) {
@@ -600,7 +604,7 @@ export function solveCircuit(
     const active =
       !c.burned &&
       masterPowerOn &&
-      (c.type === 'led' || c.type === 'pixel_screen' || c.type === 'picture_screen'
+      (c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)
         ? (ledConductingMap.get(c.id) ?? false) && absI > 0.001
         : isSource
           ? absI > 0.001
@@ -615,7 +619,7 @@ export function solveCircuit(
     if (active) {
       if (c.type === 'led') {
         intensity = Math.min(2.0, absI / 0.02);
-      } else if (c.type === 'pixel_screen' || c.type === 'picture_screen') {
+      } else if (c.type === 'pixel_screen' || isPictureScreen(c.type)) {
         intensity = Math.min(2.0, absI / 0.06);
       } else if (c.type === 'bulb' || c.type === 'heater_coil' || c.type === 'soldering_iron') {
         intensity = Math.min(2.0, absV / 12);
@@ -638,7 +642,7 @@ export function solveCircuit(
         ? Math.min(4800, absV * 140)
         : 0;
 
-    const pictureShown = c.type === 'picture_screen' && active ? pickedPictureIndex(c.id) : -1;
+    const pictureShown = isPictureScreen(c.type) && active ? pickedPictureIndex(c.id) : -1;
 
     compOutputs[c.id] = {
       id: c.id,
@@ -654,7 +658,7 @@ export function solveCircuit(
       overVoltage,
       isAC: Boolean(def.isAC) || hasACSource,
       pinVoltages,
-      ...(c.type === 'picture_screen' ? { pictureShown } : {}),
+      ...(isPictureScreen(c.type) ? { pictureShown } : {}),
     };
   }
 

@@ -457,6 +457,31 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'PICTURE',
     },
   },
+  monitor_16_9: {
+    type: 'monitor_16_9',
+    name: 'Monitor 16:9',
+    category: 'output',
+    shortDesc: 'Widescreen monitor that shows the picture chosen by a Pick pin, like the Picture Screen',
+    pins: [
+      { id: 'pos', label: '+ (Power)', polarity: '+', offset: [-0.75, 0.11, -0.28] },
+      { id: 'neg', label: '- (Ground)', polarity: '-', offset: [-0.45, 0.11, -0.28] },
+      { id: 'pick1', label: 'Pick 1 Heart', polarity: 'SIG', offset: [-0.15, 0.11, -0.28] },
+      { id: 'pick2', label: 'Pick 2 Smiley', polarity: 'SIG', offset: [0.15, 0.11, -0.28] },
+      { id: 'pick3', label: 'Pick 3 Tick', polarity: 'SIG', offset: [0.45, 0.11, -0.28] },
+      { id: 'pick4', label: 'Pick 4 Arrow', polarity: 'SIG', offset: [0.75, 0.11, -0.28] },
+    ],
+    defaultVoltage: 3,
+    maxSafeVoltage: 5.5,
+    maxSafeCurrent: 0.2,
+    learn: {
+      functionDesc:
+        'A widescreen monitor with a glossy screen. It shows the same four pictures as the Picture Screen, but much bigger and sharper. Power goes to (+) and (-). Feed 5V (or more, with a resistor) to one Pick pin, and that picture appears on the glass. If several Pick pins get power, the lowest-numbered one wins. With no power, the screen stays dark.',
+      realLifeUse: 'Computer monitors, TV-style displays, and information boards that show different screens.',
+      howToConnect:
+        'Feed (+) and (-) from a 5V supply through a 220Ω–1kΩ Resistor. Connect switches from the supply to the Pick pins to choose the picture. A small computer can drive the same Pick wires.',
+      symbolCode: 'MONITOR',
+    },
+  },
 
   // ======================== 4. PASSIVE COMPONENTS ========================
   resistor: {

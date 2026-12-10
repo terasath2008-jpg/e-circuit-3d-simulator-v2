@@ -36,6 +36,7 @@ export type ComponentTypeId =
   | 'vibration_motor'
   | 'pixel_screen'
   | 'picture_screen'
+  | 'monitor_16_9'
   // Passive
   | 'resistor'
   | 'capacitor'

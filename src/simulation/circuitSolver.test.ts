@@ -149,10 +149,14 @@ test('Pixel Screen burns when 9V is wired straight across it without a resistor'
 });
 
 /** 9V battery, a 220 ohm resistor feeding the screen (+), a switch from the battery to each chosen Pick pin */
-function pictureCircuit(picks: Array<{ pin: string; on: boolean }>, withResistor = true) {
+function pictureCircuit(
+  picks: Array<{ pin: string; on: boolean }>,
+  withResistor = true,
+  screenType: 'picture_screen' | 'monitor_16_9' = 'picture_screen'
+) {
   const bat = createComponentInstance('battery_car', 'bat', 0, 0);
   bat.voltage = 9;
-  const screen = createComponentInstance('picture_screen', 'screen', 4, 0);
+  const screen = createComponentInstance(screenType, 'screen', 4, 0);
   const comps = [bat, screen];
   const wires: WireInstance[] = [];
   if (withResistor) {
@@ -214,6 +218,65 @@ test('Picture Screen burns when a picture is chosen and 9V goes straight across 
   assert.equal(screen.burned, true);
   assert.ok(sim.newlyBurnedIds.includes('screen'));
   assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});
+
+test('Monitor 16:9 shows the same picture as the Picture Screen for each Pick pin', () => {
+  const pins = ['pick1', 'pick2', 'pick3', 'pick4'];
+  pins.forEach((pin, i) => {
+    const { comps, wires, screen } = pictureCircuit([{ pin, on: true }], true, 'monitor_16_9');
+    const sim = solveCircuit(comps, wires, true);
+    assert.equal(sim.components['screen'].pictureShown, i, `${pin} should show picture ${i}`);
+    assert.equal(sim.components['screen'].active, true);
+    assert.equal(screen.burned, false);
+    assert.equal(sim.overVoltageAlert, null);
+  });
+});
+
+test('Monitor 16:9 stays dark with every switch off and raises no alert', () => {
+  const { comps, wires, screen } = pictureCircuit(
+    [
+      { pin: 'pick1', on: false },
+      { pin: 'pick3', on: false },
+    ],
+    true,
+    'monitor_16_9'
+  );
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(sim.components['screen'].pictureShown, -1);
+  assert.equal(sim.components['screen'].active, false);
+  assert.equal(screen.burned, false);
+  assert.equal(sim.overVoltageAlert, null);
+});
+
+test('Monitor 16:9 shows the lowest-numbered picked picture when several switches are on', () => {
+  const { comps, wires } = pictureCircuit(
+    [
+      { pin: 'pick2', on: true },
+      { pin: 'pick4', on: true },
+    ],
+    true,
+    'monitor_16_9'
+  );
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(sim.components['screen'].pictureShown, 1);
+});
+
+test('Monitor 16:9 burns when a picture is chosen and 9V goes straight across it', () => {
+  const { comps, wires, screen } = pictureCircuit([{ pin: 'pick1', on: true }], false, 'monitor_16_9');
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(screen.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('screen'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});
+
+test('Monitor 16:9 and Picture Screen on the same Pick switches show the same picture', () => {
+  const picks = [{ pin: 'pick3', on: true }];
+  const monitor = pictureCircuit(picks, true, 'monitor_16_9');
+  const screen = pictureCircuit(picks, true, 'picture_screen');
+  const monitorSim = solveCircuit(monitor.comps, monitor.wires, true);
+  const screenSim = solveCircuit(screen.comps, screen.wires, true);
+  assert.equal(monitorSim.components['screen'].pictureShown, 2);
+  assert.equal(screenSim.components['screen'].pictureShown, 2);
 });
 
 test('Challenge Mode includes 50+ levels and Challenge #3 passes with DPDT preset', () => {
