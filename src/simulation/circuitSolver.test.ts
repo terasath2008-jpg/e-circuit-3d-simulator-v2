@@ -406,3 +406,42 @@ test('Zener Diode (5.1V) burns when 9V goes straight across it reversed with no 
   assert.ok(sim.newlyBurnedIds.includes('z1'));
   assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
 });
+
+/** Battery (9V) -> fuse -> resistor (value set by caller), all in one loop */
+function fuseLoop(resistance: number) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const f1 = createComponentInstance('fuse', 'f1', 2, 0);
+  const r1 = createComponentInstance('resistor', 'r1', 4, 0);
+  r1.resistance = resistance;
+  const comps = [bat, f1, r1];
+  const wires: WireInstance[] = [
+    diodeLinkWire('f1a', 'bat', 'pos', 'f1', 'in'),
+    diodeLinkWire('f1b', 'f1', 'out', 'r1', 'a'),
+    diodeLinkWire('f1c', 'r1', 'b', 'bat', 'neg'),
+  ];
+  return { comps, wires, fuse: f1, load: r1 };
+}
+
+test('Glass Fuse (1A) carries a normal 40mA with almost no drop and does not blow', () => {
+  const { comps, wires, fuse } = fuseLoop(220);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['f1'];
+  assert.equal(fuse.burned, false);
+  assert.equal(sim.newlyBurnedIds.includes('f1'), false);
+  assert.ok(out.current > 0.03 && out.current < 0.05, `normal current ${out.current}`);
+  assert.ok(Math.abs(out.voltageDrop) < 0.05, `fuse drop ${out.voltageDrop}`);
+});
+
+test('Glass Fuse (1A) blows above 1A, shows a fuse alert, and stays open afterwards', () => {
+  const { comps, wires, fuse, load } = fuseLoop(1);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(fuse.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('f1'));
+  assert.match(sim.overVoltageAlert ?? '', /FUSE BLOWN/);
+  // Even with the load swapped back to a safe value, the blown fuse keeps the circuit open
+  load.resistance = 220;
+  const after = solveCircuit(comps, wires, true);
+  assert.equal(fuse.burned, true);
+  assert.ok(Math.abs(after.components['r1'].current) < 0.0001, `after blow current ${after.components['r1'].current}`);
+});

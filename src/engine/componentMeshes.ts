@@ -1053,6 +1053,23 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'fuse': {
+      group.add(makeBaseBoard(0.9, 0.08, 0.44, mats.matteBlackPlastic));
+      const glass = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 0.42, 20), mats.clearGlass);
+      glass.rotation.z = Math.PI / 2;
+      glass.position.y = 0.2;
+      const capA = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.05, 20), mats.brass);
+      capA.rotation.z = Math.PI / 2;
+      capA.position.set(-0.24, 0.2, 0);
+      const capB = capA.clone();
+      capB.position.x = 0.24;
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.46, 8), mats.copper);
+      wire.rotation.z = Math.PI / 2;
+      wire.position.y = 0.2;
+      group.add(glass, capA, capB, wire);
+      break;
+    }
+
     case 'inductor': {
       group.add(makeBaseBoard(1.2, 0.08, 0.72, mats.matteBlackPlastic));
       const core = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 12, 24), mats.darkCastIron);

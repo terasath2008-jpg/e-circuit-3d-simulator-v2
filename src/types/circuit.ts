@@ -47,6 +47,7 @@ export type ComponentTypeId =
   | 'pir_sensor'
   | 'diode'
   | 'zener_diode'
+  | 'fuse'
   // Heavy Machines
   | 'ac_induction_motor'
   | 'water_pump'

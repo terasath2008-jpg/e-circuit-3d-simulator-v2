@@ -393,6 +393,11 @@ export function solveCircuit(
           stampResistor(c.id, 'a', 'b', Math.max(1, c.resistance * globalResistanceScale));
           break;
         }
+        case 'fuse': {
+          // Intact fuse is almost a plain wire; a blown fuse is skipped above (open circuit)
+          stampResistor(c.id, 'in', 'out', 0.05);
+          break;
+        }
         case 'potentiometer': {
           const totalR = Math.max(10, c.resistance * globalResistanceScale);
           const pos = Math.min(0.98, Math.max(0.02, c.potPosition));
@@ -627,16 +632,22 @@ export function solveCircuit(
         ((c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
           absI > def.maxSafeCurrent &&
           absV > 3.2) ||
-        ((c.type === 'diode' || c.type === 'zener_diode') && absI > def.maxSafeCurrent);
+        ((c.type === 'diode' || c.type === 'zener_diode') && absI > def.maxSafeCurrent) ||
+        (c.type === 'fuse' && absI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {
         overVoltage = true;
         c.burned = true;
-        c.burnReason = exceedsI
-          ? `Over-current (${(absI * 1000).toFixed(0)}mA > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor!`
-          : `Over-voltage (${absV.toFixed(1)}V > ${def.maxSafeVoltage}V max)`;
+        if (c.type === 'fuse') {
+          c.burnReason = `Fuse blew (${(absI * 1000).toFixed(0)}mA > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA rating). It is open now.`;
+        } else {
+          c.burnReason = exceedsI
+            ? `Over-current (${(absI * 1000).toFixed(0)}mA > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor!`
+            : `Over-voltage (${absV.toFixed(1)}V > ${def.maxSafeVoltage}V max)`;
+        }
         newlyBurned = true;
         newlyBurnedIds.push(c.id);
-        overVoltageAlert = 'OVER VOLTAGE! Component Burned';
+        overVoltageAlert =
+          c.type === 'fuse' ? 'FUSE BLOWN! Circuit is open. Replace the fuse.' : 'OVER VOLTAGE! Component Burned';
       }
     }
 

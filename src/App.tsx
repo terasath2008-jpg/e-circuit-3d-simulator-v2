@@ -813,6 +813,7 @@ export default function App() {
 
   const smartHintText = useMemo(() => {
     if (simResult.shortCircuit) return 'SHORT CIRCUIT DETECTED! Right-click the glowing RED wire to delete it.';
+    if (simResult.overVoltageAlert?.startsWith('FUSE')) return 'FUSE BLOWN! The circuit is open. Replace the fuse to close it again.';
     if (simResult.overVoltageAlert) return 'OVER VOLTAGE! Lower the Voltage slider or add a Resistor in series.';
     if (pendingPlaceType) {
       return `Click anywhere on the 3D workbench to place ${COMPONENT_CATALOG[pendingPlaceType].name}.`;
@@ -1153,7 +1154,7 @@ export default function App() {
                 className="pointer-events-auto flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-600 text-white font-display font-bold text-xs md:text-sm shadow-[0_0_24px_rgba(217,119,6,0.75)] border border-amber-300"
               >
                 <Zap className="w-4 h-4 shrink-0" />
-                OVER VOLTAGE! Component Burned
+                {simResult.overVoltageAlert}
               </div>
             )}
 

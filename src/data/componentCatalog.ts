@@ -558,6 +558,24 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'ZENER',
     },
   },
+  fuse: {
+    type: 'fuse',
+    name: 'Glass Fuse (1A)',
+    category: 'passive',
+    shortDesc: 'Safety link: carries current normally, melts open and stays open above 1A',
+    pins: [
+      { id: 'in', label: 'In', polarity: 'IN', offset: [-0.3, 0.16, 0] },
+      { id: 'out', label: 'Out', polarity: 'OUT', offset: [0.3, 0.16, 0] },
+    ],
+    maxSafeVoltage: 250,
+    maxSafeCurrent: 1,
+    learn: {
+      functionDesc: 'A fuse carries current normally with almost no resistance. If the current goes above its rating, the thin wire inside melts and the fuse stays open, cutting the circuit to protect the parts behind it.',
+      realLifeUse: 'Inside phone chargers, TVs, car fuse boxes and house wiring, to stop wires from overheating and causing fires.',
+      howToConnect: 'Put it in series, in the wire that feeds the load, close to the positive supply. Pick a rating above the normal current but below what the wires and parts can safely carry.',
+      symbolCode: 'FUSE',
+    },
+  },
   inductor: {
     type: 'inductor',
     name: 'Copper Inductor Coil',
