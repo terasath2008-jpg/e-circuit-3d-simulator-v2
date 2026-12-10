@@ -53,8 +53,21 @@ import type {
   WireColorId,
   WireInstance,
 } from './types/circuit';
+import { getHistoryShortcut, pushBounded } from './utils/undoHistory';
 
 const STORAGE_PROGRESS_KEY = 'ecircuit_completed_challenges_v1';
+// Slider drags and quick edits to one part within this gap count as a single undo step
+const VALUE_EDIT_GROUP_MS = 1500;
+// Parts that change state when clicked in 3D
+const CLICK_TOGGLE_TYPES: ComponentTypeId[] = [
+  'switch_spst',
+  'switch_spdt',
+  'push_button',
+  'pir_sensor',
+  'switch_dpdt',
+];
+// Input types where typing never happens, so Ctrl+Z still works after using them
+const NON_TEXT_INPUT_TYPES = ['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'file', 'color'];
 
 interface HistorySnapshot {
   components: ComponentInstance[];
@@ -66,6 +79,12 @@ function cloneSnapshot(components: ComponentInstance[], wires: WireInstance[]): 
     components: components.map((c) => ({ ...c })),
     wires: wires.map((w) => ({ ...w })),
   };
+}
+
+function isTextEntryTarget(target: EventTarget | null): boolean {
+  if (target instanceof HTMLTextAreaElement) return true;
+  if (target instanceof HTMLInputElement) return !NON_TEXT_INPUT_TYPES.includes(target.type);
+  return target instanceof HTMLElement && target.isContentEditable;
 }
 
 export default function App() {
@@ -203,13 +222,23 @@ export default function App() {
     soundEngine.updateContinuous(maxRpm, buzzerV, screenState === 'playing');
   }, [simResult, components, screenState]);
 
-  // Push history helper
+  // Step being dragged: saved on selection, becomes an undo step only once the part really moves
+  const pendingMoveRef = useRef<HistorySnapshot | null>(null);
+  // Last value edit on a part, used to group slider drags into one step
+  const valueEditRef = useRef<{ id: string; time: number } | null>(null);
+
+  // Push history helper: saves the board as it was before a change
+  const pushSnapshot = useCallback((snapshot: HistorySnapshot) => {
+    setUndoStack((prev) => pushBounded(prev, snapshot));
+    setRedoStack([]);
+    valueEditRef.current = null;
+  }, []);
+
   const commitHistory = useCallback(
     (currComps: ComponentInstance[], currWires: WireInstance[]) => {
-      setUndoStack((prev) => [...prev.slice(-29), cloneSnapshot(currComps, currWires)]);
-      setRedoStack([]);
+      pushSnapshot(cloneSnapshot(currComps, currWires));
     },
-    []
+    [pushSnapshot]
   );
 
   // Refs for stable 3D engine callbacks without remounting WebGL canvas
@@ -230,11 +259,20 @@ export default function App() {
     const engine = new WorkbenchEngine(mount, {
       onSelectComponent: (compId) => {
         setSelectedId(compId);
+        if (compId) {
+          const { components: curC, wires: curW } = stateRef.current;
+          pendingMoveRef.current = cloneSnapshot(curC, curW);
+        }
         if (compId && stateRef.current.gameMode === 'learn') {
           setShowLearnCard(true);
         }
       },
       onMoveComponent: (compId, x, z) => {
+        const moving = stateRef.current.components.find((c) => c.id === compId);
+        if (pendingMoveRef.current && moving && (moving.x !== x || moving.z !== z)) {
+          pushSnapshot(pendingMoveRef.current);
+          pendingMoveRef.current = null;
+        }
         setComponents((prev) =>
           prev.map((c) => (c.id === compId ? { ...c, x, z } : c))
         );
@@ -294,6 +332,11 @@ export default function App() {
         soundEngine.playSwitchClick();
       },
       onToggleInteractive: (compId) => {
+        const { components: curC, wires: curW, commitHistory: pushH } = stateRef.current;
+        const clicked = curC.find((c) => c.id === compId);
+        if (clicked && CLICK_TOGGLE_TYPES.includes(clicked.type)) {
+          pushH(curC, curW);
+        }
         setComponents((prev) =>
           prev.map((c) => {
             if (c.id !== compId) return c;
@@ -404,28 +447,43 @@ export default function App() {
   );
 
   const handleUpdateComponent = (id: string, patch: Partial<ComponentInstance>) => {
+    const now = Date.now();
+    const last = valueEditRef.current;
+    if (!last || last.id !== id || now - last.time > VALUE_EDIT_GROUP_MS) {
+      const { components: curC, wires: curW, commitHistory: pushH } = stateRef.current;
+      pushH(curC, curW);
+    }
+    valueEditRef.current = { id, time: now };
     setComponents((prev) => prev.map((c) => (c.id === id ? { ...c, ...patch } : c)));
   };
 
-  const handleUndo = () => {
-    if (undoStack.length === 0) return;
-    const prev = undoStack[undoStack.length - 1];
-    setRedoStack((r) => [...r, cloneSnapshot(components, wires)]);
-    setUndoStack((u) => u.slice(0, -1));
-    setComponents(prev.components);
-    setWires(prev.wires);
-    soundEngine.playSwitchClick();
-  };
+  const restoreSnapshot = useCallback((snapshot: HistorySnapshot) => {
+    setComponents(snapshot.components.map((c) => ({ ...c })));
+    setWires(snapshot.wires.map((w) => ({ ...w })));
+    setSelectedId((id) => (id && snapshot.components.some((c) => c.id === id) ? id : null));
+    valueEditRef.current = null;
+    pendingMoveRef.current = null;
+  }, []);
 
-  const handleRedo = () => {
-    if (redoStack.length === 0) return;
-    const next = redoStack[redoStack.length - 1];
-    setUndoStack((u) => [...u, cloneSnapshot(components, wires)]);
-    setRedoStack((r) => r.slice(0, -1));
-    setComponents(next.components);
-    setWires(next.wires);
+  const handleUndo = useCallback(() => {
+    const snapshot = undoStack[undoStack.length - 1];
+    if (!snapshot) return;
+    setRedoStack((r) => pushBounded(r, cloneSnapshot(components, wires)));
+    setUndoStack((u) => u.slice(0, -1));
+    restoreSnapshot(snapshot);
+    setToastMessage('Undid the last step. Ctrl+Y brings it back.');
     soundEngine.playSwitchClick();
-  };
+  }, [undoStack, components, wires, restoreSnapshot]);
+
+  const handleRedo = useCallback(() => {
+    const snapshot = redoStack[redoStack.length - 1];
+    if (!snapshot) return;
+    setUndoStack((u) => pushBounded(u, cloneSnapshot(components, wires)));
+    setRedoStack((r) => r.slice(0, -1));
+    restoreSnapshot(snapshot);
+    setToastMessage('Redid the step.');
+    soundEngine.playSwitchClick();
+  }, [redoStack, components, wires, restoreSnapshot]);
 
   const handleClearAll = () => {
     commitHistory(components, wires);
@@ -563,6 +621,16 @@ export default function App() {
   // Global keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+Z / Ctrl+Y undo and redo. Skipped while typing in a text field or a modal is open.
+      const historyShortcut = getHistoryShortcut(e);
+      const modalOpen = modalKind !== null || storageModalTab !== null;
+      if (historyShortcut && screenState === 'playing' && !modalOpen && !isTextEntryTarget(e.target)) {
+        e.preventDefault();
+        if (historyShortcut === 'undo') handleUndo();
+        else handleRedo();
+        return;
+      }
+
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
 
       if (screenState === 'title') {
@@ -614,6 +682,10 @@ export default function App() {
     handleStartGame,
     handleRotateComponent,
     handleDeleteComponent,
+    handleUndo,
+    handleRedo,
+    modalKind,
+    storageModalTab,
   ]);
 
   // Live Circuit Summary string for AI Lab Engineer
@@ -848,7 +920,7 @@ export default function App() {
                 onClick={handleUndo}
                 disabled={undoStack.length === 0}
                 aria-label="Undo"
-                title="Undo"
+                title="Undo (Ctrl+Z)"
                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer"
               >
                 <Undo2 className="w-3.5 h-3.5" />
@@ -858,7 +930,7 @@ export default function App() {
                 onClick={handleRedo}
                 disabled={redoStack.length === 0}
                 aria-label="Redo"
-                title="Redo"
+                title="Redo (Ctrl+Y)"
                 className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-35 text-slate-200 cursor-pointer"
               >
                 <Redo2 className="w-3.5 h-3.5" />
