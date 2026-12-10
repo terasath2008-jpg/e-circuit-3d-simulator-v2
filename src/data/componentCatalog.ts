@@ -576,6 +576,24 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'FUSE',
     },
   },
+  varistor: {
+    type: 'varistor',
+    name: 'Varistor (12V Surge Guard)',
+    category: 'passive',
+    shortDesc: 'Surge guard: blocks normal voltage, suddenly conducts to soak up voltage spikes',
+    pins: [
+      { id: 'a', label: 'A', polarity: 'IN', offset: [-0.3, 0.16, 0] },
+      { id: 'b', label: 'B', polarity: 'OUT', offset: [0.3, 0.16, 0] },
+    ],
+    maxSafeVoltage: 50,
+    maxSafeCurrent: 2,
+    learn: {
+      functionDesc: 'A varistor is a voltage-dependent resistor. At normal voltage it almost blocks current, but when the voltage spikes above its rating it suddenly lets a large current through, so the spike is absorbed instead of reaching the parts behind it. It works the same way in both directions. In this game its rating is 12V, and a surge that is too strong destroys it.',
+      realLifeUse: 'Surge protector power strips, and inside power adapters and appliances, to soak up lightning and switching spikes.',
+      howToConnect: 'Place it across the supply, in parallel with the parts you want to protect (one end on + and the other on -). Put a fuse or a resistor in series with the supply so a big surge cannot overheat the wires.',
+      symbolCode: 'MOV',
+    },
+  },
   inductor: {
     type: 'inductor',
     name: 'Copper Inductor Coil',

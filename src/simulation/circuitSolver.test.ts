@@ -445,3 +445,64 @@ test('Glass Fuse (1A) blows above 1A, shows a fuse alert, and stays open afterwa
   assert.equal(fuse.burned, true);
   assert.ok(Math.abs(after.components['r1'].current) < 0.0001, `after blow current ${after.components['r1'].current}`);
 });
+
+/** Battery -> series resistor -> varistor (or reversed polarity) */
+function varistorLoop(batteryVolts: number, resistance: number, reversed = false) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = batteryVolts;
+  const r1 = createComponentInstance('resistor', 'r1', 2, 0);
+  r1.resistance = resistance;
+  const v1 = createComponentInstance('varistor', 'v1', 4, 0);
+  const wires: WireInstance[] = reversed
+    ? [
+        diodeLinkWire('vb1', 'bat', 'pos', 'v1', 'b'),
+        diodeLinkWire('vb2', 'v1', 'a', 'r1', 'a'),
+        diodeLinkWire('vb3', 'r1', 'b', 'bat', 'neg'),
+      ]
+    : [
+        diodeLinkWire('vb1', 'bat', 'pos', 'r1', 'a'),
+        diodeLinkWire('vb2', 'r1', 'b', 'v1', 'a'),
+        diodeLinkWire('vb3', 'v1', 'b', 'bat', 'neg'),
+      ];
+  return { comps: [bat, r1, v1], wires, varistor: v1 };
+}
+
+test('Varistor stays off at a normal 9V: almost no current and it does not burn', () => {
+  const { comps, wires, varistor } = varistorLoop(9, 220);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(varistor.burned, false);
+  assert.equal(sim.newlyBurnedIds.includes('v1'), false);
+  assert.ok(Math.abs(sim.components['v1'].current) < 0.001, `leak ${sim.components['v1'].current}`);
+});
+
+test('Varistor clamps a 30V surge to about 12V and survives (forward)', () => {
+  const { comps, wires, varistor } = varistorLoop(30, 10000);
+  const sim = solveCircuit(comps, wires, true);
+  const drop = Math.abs(sim.components['v1'].voltageDrop);
+  assert.ok(drop > 11 && drop < 13, `clamp voltage ${drop}`);
+  assert.equal(varistor.burned, false);
+  assert.ok(Math.abs(sim.components['v1'].current) < 0.005, `surge current ${sim.components['v1'].current}`);
+});
+
+test('Varistor clamps a reversed 30V surge to about 12V and survives', () => {
+  const { comps, wires, varistor } = varistorLoop(30, 10000, true);
+  const sim = solveCircuit(comps, wires, true);
+  const drop = Math.abs(sim.components['v1'].voltageDrop);
+  assert.ok(drop > 11 && drop < 13, `clamp voltage ${drop}`);
+  assert.equal(varistor.burned, false);
+});
+
+test('Varistor burns when a 30V surge hits it with no series resistor', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 30;
+  const v1 = createComponentInstance('varistor', 'v1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('vb1', 'bat', 'pos', 'v1', 'a'),
+    diodeLinkWire('vb3', 'v1', 'b', 'bat', 'neg'),
+  ];
+  const sim = solveCircuit([bat, v1], wires, true);
+  const varistor = v1;
+  assert.equal(varistor.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('v1'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});

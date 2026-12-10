@@ -107,6 +107,8 @@ function getLedForwardVoltage(color: string): number {
 const DIODE_FORWARD_VOLTAGE = 0.7;
 /** A zener holds this voltage across it when reverse-biased past breakdown */
 const ZENER_VOLTAGE = 5.1;
+/** A varistor clamps any voltage above this (either direction) to about this value */
+const VARISTOR_CLAMP_VOLTAGE = 12;
 
 /** The dots of a Pixel Screen light together once this much voltage reaches its (+) and (-) pins */
 const PIXEL_SCREEN_FORWARD_VOLTAGE = 3.0;
@@ -188,6 +190,7 @@ export function solveCircuit(
   const relayEnergizedMap = new Map<string, boolean>();
   const ledConductingMap = new Map<string, boolean>();
   const zenerModeMap = new Map<string, 'fwd' | 'rev' | 'off'>();
+  const varistorModeMap = new Map<string, 'pos' | 'neg' | 'off'>();
 
   // Run 4 iterative passes for nonlinear elements (LED diodes, Relays, Inverters)
   let nodeVoltages = new Array<number>(numNets).fill(0);
@@ -398,6 +401,18 @@ export function solveCircuit(
           stampResistor(c.id, 'in', 'out', 0.05);
           break;
         }
+        case 'varistor': {
+          // Blocks at normal voltage; above the clamp it holds the voltage near 12V in either direction
+          const vMode = varistorModeMap.get(c.id) ?? 'off';
+          if (vMode === 'pos') {
+            stampVoltageSource(c.id, 'a', 'b', VARISTOR_CLAMP_VOLTAGE, 2);
+          } else if (vMode === 'neg') {
+            stampVoltageSource(c.id, 'b', 'a', VARISTOR_CLAMP_VOLTAGE, 2);
+          } else {
+            stampResistor(c.id, 'a', 'b', 1e7);
+          }
+          break;
+        }
         case 'potentiometer': {
           const totalR = Math.max(10, c.resistance * globalResistanceScale);
           const pos = Math.min(0.98, Math.max(0.02, c.potPosition));
@@ -516,6 +531,11 @@ export function solveCircuit(
           c.id,
           va - vb > DIODE_FORWARD_VOLTAGE * 0.95 ? 'fwd' : vb - va > ZENER_VOLTAGE * 0.95 ? 'rev' : 'off'
         );
+      } else if (c.type === 'varistor') {
+        const va = nodeVoltages[getNet(c.id, 'a')];
+        const vb = nodeVoltages[getNet(c.id, 'b')];
+        const clampLimit = VARISTOR_CLAMP_VOLTAGE * 0.95;
+        varistorModeMap.set(c.id, va - vb > clampLimit ? 'pos' : vb - va > clampLimit ? 'neg' : 'off');
       } else if (c.type === 'relay_module') {
         const va = nodeVoltages[getNet(c.id, 'coil_pos')];
         const vb = nodeVoltages[getNet(c.id, 'coil_neg')];
@@ -633,7 +653,8 @@ export function solveCircuit(
           absI > def.maxSafeCurrent &&
           absV > 3.2) ||
         ((c.type === 'diode' || c.type === 'zener_diode') && absI > def.maxSafeCurrent) ||
-        (c.type === 'fuse' && absI > def.maxSafeCurrent);
+        (c.type === 'fuse' && absI > def.maxSafeCurrent) ||
+        (c.type === 'varistor' && absI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {
         overVoltage = true;
         c.burned = true;

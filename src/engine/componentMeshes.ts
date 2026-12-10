@@ -1070,6 +1070,20 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'varistor': {
+      // Round epoxy-coated ceramic disc standing on two leads
+      group.add(makeBaseBoard(0.9, 0.08, 0.44, mats.matteBlackPlastic));
+      const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.08, 28), mats.glossyGreenPlastic);
+      disc.rotation.x = Math.PI / 2;
+      disc.position.set(0, 0.3, 0);
+      disc.castShadow = true;
+      const leadA = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.62, 8), mats.copper);
+      leadA.rotation.z = Math.PI / 2;
+      leadA.position.set(0, 0.16, 0);
+      group.add(disc, leadA);
+      break;
+    }
+
     case 'inductor': {
       group.add(makeBaseBoard(1.2, 0.08, 0.72, mats.matteBlackPlastic));
       const core = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 12, 24), mats.darkCastIron);

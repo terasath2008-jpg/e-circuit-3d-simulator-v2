@@ -48,6 +48,7 @@ export type ComponentTypeId =
   | 'diode'
   | 'zener_diode'
   | 'fuse'
+  | 'varistor'
   // Heavy Machines
   | 'ac_induction_motor'
   | 'water_pump'
