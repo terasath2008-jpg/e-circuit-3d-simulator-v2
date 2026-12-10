@@ -432,6 +432,31 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'PIXEL',
     },
   },
+  picture_screen: {
+    type: 'picture_screen',
+    name: 'Picture Screen 8x8',
+    category: 'output',
+    shortDesc: '8x8 LED screen that shows one of 4 pictures, chosen by a switch on a Pick pin',
+    pins: [
+      { id: 'pos', label: '+ (Power)', polarity: '+', offset: [-0.5, 0.16, 0.56] },
+      { id: 'neg', label: '- (Ground)', polarity: '-', offset: [0.5, 0.16, 0.56] },
+      { id: 'pick1', label: 'Pick 1 Heart', polarity: 'SIG', offset: [-0.51, 0.16, -0.56] },
+      { id: 'pick2', label: 'Pick 2 Smiley', polarity: 'SIG', offset: [-0.17, 0.16, -0.56] },
+      { id: 'pick3', label: 'Pick 3 Tick', polarity: 'SIG', offset: [0.17, 0.16, -0.56] },
+      { id: 'pick4', label: 'Pick 4 Arrow', polarity: 'SIG', offset: [0.51, 0.16, -0.56] },
+    ],
+    defaultVoltage: 3,
+    maxSafeVoltage: 5.5,
+    maxSafeCurrent: 0.2,
+    learn: {
+      functionDesc:
+        'A grid of 64 tiny LED dots that shows one of four pictures. Power goes to (+) and (-). Feed 5V (or more, with a resistor) to one Pick pin, and that picture lights up. If several Pick pins get power, the lowest-numbered one wins.',
+      realLifeUse: 'Menu icons, status badges, game screens, and pixel-art signs that change picture.',
+      howToConnect:
+        'Feed (+) and (-) from a 5V supply through a 220Ω–1kΩ Resistor. Connect a switch from the supply to one Pick pin to choose the picture.',
+      symbolCode: 'PICTURE',
+    },
+  },
 
   // ======================== 4. PASSIVE COMPONENTS ========================
   resistor: {

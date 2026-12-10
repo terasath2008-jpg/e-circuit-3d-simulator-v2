@@ -196,6 +196,24 @@ export interface PinVisual {
   ring: THREE.Mesh;
 }
 
+/** The four pictures a Picture Screen can show, in Pick order. '#' is a lit dot, 8 rows of 8. */
+const PICTURE_SCREEN_PICTURES: readonly string[][] = [
+  // 1 Heart
+  ['.##..##.', '########', '########', '########', '.######.', '..####..', '...##...', '........'],
+  // 2 Smiley
+  ['..####..', '.#....#.', '#.#..#.#', '#......#', '#.#..#.#', '#..##..#', '.#....#.', '..####..'],
+  // 3 Tick
+  ['........', '......##', '.....##.', '##..##..', '.##.##..', '..###...', '...#....', '........'],
+  // 4 Arrow up
+  ['...##...', '..####..', '.######.', '##.##.##', '...##...', '...##...', '...##...', '...##...'],
+];
+
+interface PictureDots {
+  cells: Array<{ mesh: THREE.Mesh; row: number; col: number }>;
+  litMat: THREE.MeshStandardMaterial;
+  unlitMat: THREE.MeshStandardMaterial;
+}
+
 export interface BuiltComponentVisual {
   group: THREE.Group;
   pinVisuals: Map<string, PinVisual>;
@@ -212,6 +230,7 @@ export interface BuiltComponentVisual {
   displayCanvas?: HTMLCanvasElement;
   displayTex?: THREE.CanvasTexture;
   resistorBodyMat?: THREE.MeshStandardMaterial;
+  pictureDots?: PictureDots;
   lastResistorOhms?: number;
   lastDisplayTime?: number;
   dispose: () => void;
@@ -326,6 +345,7 @@ export function buildComponentVisual(
   let displayCanvas: HTMLCanvasElement | undefined;
   let displayTex: THREE.CanvasTexture | undefined;
   let resistorBodyMat: THREE.MeshStandardMaterial | undefined;
+  let pictureDots: PictureDots | undefined;
 
   addShadowDisc(group, mats, 1.85, 1.55);
 
@@ -851,6 +871,35 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'picture_screen': {
+      // 8x8 grid of dots. The picture chosen by a Pick pin lights up when the screen is powered.
+      group.add(makeBaseBoard(1.3, 0.1, 1.3, mats.matteBlackPlastic));
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), mats.matteBlackPlastic);
+      bezel.position.y = 0.16;
+      const dotGeo = new THREE.BoxGeometry(0.07, 0.03, 0.07);
+      const litDotMat = new THREE.MeshStandardMaterial({
+        color: 0x15803d,
+        emissive: 0x4ade80,
+        emissiveIntensity: 0.05,
+        roughness: 0.35,
+      });
+      const unlitDotMat = new THREE.MeshStandardMaterial({ color: 0x1f2d24, roughness: 0.6 });
+      glowMats.push(litDotMat);
+      localDisposables.push(dotGeo, litDotMat, unlitDotMat);
+      group.add(bezel);
+      const cells: PictureDots['cells'] = [];
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const dot = new THREE.Mesh(dotGeo, unlitDotMat);
+          dot.position.set((col - 3.5) * 0.1, 0.235, (row - 3.5) * 0.1);
+          group.add(dot);
+          cells.push({ mesh: dot, row, col });
+        }
+      }
+      pictureDots = { cells, litMat: litDotMat, unlitMat: unlitDotMat };
+      break;
+    }
+
     // --- PASSIVE COMPONENTS ---
     case 'resistor': {
       group.add(makeBaseBoard(1.32, 0.08, 0.56, mats.matteBlackPlastic));
@@ -1264,6 +1313,7 @@ export function buildComponentVisual(
     displayCanvas,
     displayTex,
     resistorBodyMat,
+    pictureDots,
     lastResistorOhms: comp.resistance,
     lastDisplayTime: -1,
     dispose: () => {
@@ -1372,10 +1422,20 @@ export function updateComponentVisual(
       gm.emissiveIntensity = active ? Math.min(5.0, 0.6 + intensity * 3.0) : 0.05;
     } else if (comp.type === 'heater_coil' || comp.type === 'soldering_iron') {
       gm.emissiveIntensity = active ? Math.min(3.8, 0.5 + intensity * 1.8) : 0;
-    } else if (comp.type === 'pixel_screen') {
+    } else if (comp.type === 'pixel_screen' || comp.type === 'picture_screen') {
       gm.emissiveIntensity = active ? Math.min(3.2, 0.9 + intensity * 1.6) : 0.05;
     } else {
       gm.emissiveIntensity = active ? 1.2 : 0.2;
+    }
+  }
+
+  // Picture Screen: light only the dots of the picture the Pick pins chose
+  if (vis.pictureDots) {
+    const shown = active ? (simOut?.pictureShown ?? -1) : -1;
+    const picture = shown >= 0 ? PICTURE_SCREEN_PICTURES[shown] : undefined;
+    for (const cell of vis.pictureDots.cells) {
+      const lit = picture !== undefined && picture[cell.row][cell.col] === '#';
+      cell.mesh.material = lit ? vis.pictureDots.litMat : vis.pictureDots.unlitMat;
     }
   }
 

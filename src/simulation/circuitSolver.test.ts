@@ -148,6 +148,74 @@ test('Pixel Screen burns when 9V is wired straight across it without a resistor'
   assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
 });
 
+/** 9V battery, a 220 ohm resistor feeding the screen (+), a switch from the battery to each chosen Pick pin */
+function pictureCircuit(picks: Array<{ pin: string; on: boolean }>, withResistor = true) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const screen = createComponentInstance('picture_screen', 'screen', 4, 0);
+  const comps = [bat, screen];
+  const wires: WireInstance[] = [];
+  if (withResistor) {
+    const r1 = createComponentInstance('resistor', 'r1', 2, 0);
+    r1.resistance = 220;
+    comps.push(r1);
+    wires.push({ id: 'wr1', fromCompId: 'bat', fromPinId: 'pos', toCompId: 'r1', toPinId: 'a', color: 'red' });
+    wires.push({ id: 'wr2', fromCompId: 'r1', fromPinId: 'b', toCompId: 'screen', toPinId: 'pos', color: 'yellow' });
+  } else {
+    wires.push({ id: 'wr2', fromCompId: 'bat', fromPinId: 'pos', toCompId: 'screen', toPinId: 'pos', color: 'red' });
+  }
+  wires.push({ id: 'wn', fromCompId: 'screen', fromPinId: 'neg', toCompId: 'bat', toPinId: 'neg', color: 'black' });
+  picks.forEach((pick, i) => {
+    const sw = createComponentInstance('switch_spst', `sw${i}`, -2, i);
+    sw.switchOn = pick.on;
+    comps.push(sw);
+    wires.push({ id: `wsi${i}`, fromCompId: 'bat', fromPinId: 'pos', toCompId: sw.id, toPinId: 'in', color: 'red' });
+    wires.push({ id: `wso${i}`, fromCompId: sw.id, fromPinId: 'out', toCompId: 'screen', toPinId: pick.pin, color: 'blue' });
+  });
+  return { comps, wires, screen };
+}
+
+test('Picture Screen shows the picture of each Pick pin that gets power', () => {
+  const pins = ['pick1', 'pick2', 'pick3', 'pick4'];
+  pins.forEach((pin, i) => {
+    const { comps, wires, screen } = pictureCircuit([{ pin, on: true }]);
+    const sim = solveCircuit(comps, wires, true);
+    assert.equal(sim.components['screen'].pictureShown, i, `${pin} should show picture ${i}`);
+    assert.equal(sim.components['screen'].active, true);
+    assert.equal(screen.burned, false);
+    assert.equal(sim.overVoltageAlert, null);
+  });
+});
+
+test('Picture Screen stays dark with every switch off and raises no alert', () => {
+  const { comps, wires, screen } = pictureCircuit([
+    { pin: 'pick1', on: false },
+    { pin: 'pick2', on: false },
+  ]);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(sim.components['screen'].pictureShown, -1);
+  assert.equal(sim.components['screen'].active, false);
+  assert.equal(screen.burned, false);
+  assert.equal(sim.overVoltageAlert, null);
+});
+
+test('Picture Screen shows the lowest-numbered picked picture when several switches are on', () => {
+  const { comps, wires } = pictureCircuit([
+    { pin: 'pick3', on: true },
+    { pin: 'pick4', on: true },
+  ]);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(sim.components['screen'].pictureShown, 2);
+});
+
+test('Picture Screen burns when a picture is chosen and 9V goes straight across it', () => {
+  const { comps, wires, screen } = pictureCircuit([{ pin: 'pick1', on: true }], false);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(screen.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('screen'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});
+
 test('Challenge Mode includes 50+ levels and Challenge #3 passes with DPDT preset', () => {
   assert.ok(CHALLENGES.length >= 50, `Expected >= 50 challenges, got ${CHALLENGES.length}`);
   const ch3 = CHALLENGES.find((c) => c.id === 3)!;

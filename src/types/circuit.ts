@@ -35,6 +35,7 @@ export type ComponentTypeId =
   | 'heater_coil'
   | 'vibration_motor'
   | 'pixel_screen'
+  | 'picture_screen'
   // Passive
   | 'resistor'
   | 'capacitor'
@@ -148,6 +149,8 @@ export interface ComponentSimOutput {
   overVoltage: boolean;
   isAC: boolean;
   pinVoltages: Record<string, number>;
+  /** Picture Screen only: index 0-3 of the picture on show, -1 when dark */
+  pictureShown?: number;
 }
 
 export interface WireSimOutput {
