@@ -112,6 +112,42 @@ test('Relay coil energizes at >= 5V and closes COM -> NO to drive motor', () => 
   assert.equal(sim.components['mtr'].active, true);
 });
 
+test('Pixel Screen lights through a 220 ohm resistor with no alert', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const r1 = createComponentInstance('resistor', 'r1', 2, 0);
+  r1.resistance = 220;
+  const screen = createComponentInstance('pixel_screen', 'screen', 4, 0);
+
+  const wires: WireInstance[] = [
+    { id: 'w1', fromCompId: 'bat', fromPinId: 'pos', toCompId: 'r1', toPinId: 'a', color: 'red' },
+    { id: 'w2', fromCompId: 'r1', fromPinId: 'b', toCompId: 'screen', toPinId: 'pos', color: 'yellow' },
+    { id: 'w3', fromCompId: 'screen', fromPinId: 'neg', toCompId: 'bat', toPinId: 'neg', color: 'black' },
+  ];
+
+  const sim = solveCircuit([bat, r1, screen], wires, true);
+  assert.equal(sim.components['screen'].active, true);
+  assert.equal(screen.burned, false);
+  assert.equal(sim.overVoltageAlert, null);
+  assert.ok(sim.components['screen'].intensity > 0);
+});
+
+test('Pixel Screen burns when 9V is wired straight across it without a resistor', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const screen = createComponentInstance('pixel_screen', 'screen', 2, 0);
+
+  const wires: WireInstance[] = [
+    { id: 'w1', fromCompId: 'bat', fromPinId: 'pos', toCompId: 'screen', toPinId: 'pos', color: 'red' },
+    { id: 'w2', fromCompId: 'screen', fromPinId: 'neg', toCompId: 'bat', toPinId: 'neg', color: 'black' },
+  ];
+
+  const sim = solveCircuit([bat, screen], wires, true);
+  assert.equal(screen.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('screen'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});
+
 test('Challenge Mode includes 50+ levels and Challenge #3 passes with DPDT preset', () => {
   assert.ok(CHALLENGES.length >= 50, `Expected >= 50 challenges, got ${CHALLENGES.length}`);
   const ch3 = CHALLENGES.find((c) => c.id === 3)!;

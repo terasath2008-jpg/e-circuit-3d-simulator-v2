@@ -34,6 +34,7 @@ export type ComponentTypeId =
   | 'buzzer'
   | 'heater_coil'
   | 'vibration_motor'
+  | 'pixel_screen'
   // Passive
   | 'resistor'
   | 'capacitor'

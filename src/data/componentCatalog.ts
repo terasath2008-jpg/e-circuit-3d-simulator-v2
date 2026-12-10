@@ -413,6 +413,25 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'VIB_MTR',
     },
   },
+  pixel_screen: {
+    type: 'pixel_screen',
+    name: 'Pixel Screen 8x8',
+    category: 'output',
+    shortDesc: '8x8 grid of LED dots that light up a picture',
+    pins: [
+      { id: 'pos', label: '+ (Power)', polarity: '+', offset: [-0.5, 0.16, 0.56] },
+      { id: 'neg', label: '- (Ground)', polarity: '-', offset: [0.5, 0.16, 0.56] },
+    ],
+    defaultVoltage: 3,
+    maxSafeVoltage: 5.5,
+    maxSafeCurrent: 0.2,
+    learn: {
+      functionDesc: 'A grid of 64 tiny LED dots. When enough voltage reaches (+) and (-), the dots that make up the picture light up together, like a very small screen.',
+      realLifeUse: 'Scoreboards, badges, shop signs, and simple pixel-art displays.',
+      howToConnect: 'Feed (+) and (-) from a 5V supply, or from a higher voltage battery with a 220Ω–1kΩ Resistor in series.',
+      symbolCode: 'PIXEL',
+    },
+  },
 
   // ======================== 4. PASSIVE COMPONENTS ========================
   resistor: {

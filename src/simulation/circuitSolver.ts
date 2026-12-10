@@ -103,6 +103,9 @@ function getLedForwardVoltage(color: string): number {
   return 2.9; // blue, white, rgb
 }
 
+/** The dots of a Pixel Screen light together once this much voltage reaches its (+) and (-) pins */
+const PIXEL_SCREEN_FORWARD_VOLTAGE = 3.0;
+
 interface BranchStamp {
   compId: string;
   pinA: string;
@@ -316,6 +319,14 @@ export function solveCircuit(
           }
           break;
         }
+        case 'pixel_screen': {
+          if (ledConductingMap.get(c.id) ?? false) {
+            stampVoltageSource(c.id, 'pos', 'neg', PIXEL_SCREEN_FORWARD_VOLTAGE, 15);
+          } else {
+            stampResistor(c.id, 'pos', 'neg', 1e7);
+          }
+          break;
+        }
         case 'resistor': {
           stampResistor(c.id, 'a', 'b', Math.max(1, c.resistance * globalResistanceScale));
           break;
@@ -421,10 +432,10 @@ export function solveCircuit(
     // Update nonlinear states for next iteration
     for (const c of components) {
       if (c.burned) continue;
-      if (c.type === 'led') {
+      if (c.type === 'led' || c.type === 'pixel_screen') {
         const va = nodeVoltages[getNet(c.id, 'pos')];
         const vb = nodeVoltages[getNet(c.id, 'neg')];
-        const vf = getLedForwardVoltage(c.color);
+        const vf = c.type === 'led' ? getLedForwardVoltage(c.color) : PIXEL_SCREEN_FORWARD_VOLTAGE;
         ledConductingMap.set(c.id, va - vb > vf * 0.95);
       } else if (c.type === 'relay_module') {
         const va = nodeVoltages[getNet(c.id, 'coil_pos')];
@@ -536,7 +547,8 @@ export function solveCircuit(
     let overVoltage = false;
     if (!isSource && !c.burned && masterPowerOn) {
       const exceedsV = absV > def.maxSafeVoltage;
-      const exceedsI = c.type === 'led' && absI > def.maxSafeCurrent && absV > 3.2;
+      const exceedsI =
+        (c.type === 'led' || c.type === 'pixel_screen') && absI > def.maxSafeCurrent && absV > 3.2;
       if (exceedsV || exceedsI) {
         overVoltage = true;
         c.burned = true;
@@ -552,7 +564,7 @@ export function solveCircuit(
     const active =
       !c.burned &&
       masterPowerOn &&
-      (c.type === 'led'
+      (c.type === 'led' || c.type === 'pixel_screen'
         ? (ledConductingMap.get(c.id) ?? false) && absI > 0.001
         : isSource
           ? absI > 0.001
@@ -567,6 +579,8 @@ export function solveCircuit(
     if (active) {
       if (c.type === 'led') {
         intensity = Math.min(2.0, absI / 0.02);
+      } else if (c.type === 'pixel_screen') {
+        intensity = Math.min(2.0, absI / 0.06);
       } else if (c.type === 'bulb' || c.type === 'heater_coil' || c.type === 'soldering_iron') {
         intensity = Math.min(2.0, absV / 12);
       } else {

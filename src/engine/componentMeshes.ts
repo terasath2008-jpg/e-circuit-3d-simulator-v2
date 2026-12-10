@@ -815,6 +815,42 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'pixel_screen': {
+      // 8x8 grid of dots. The '#' dots form the picture and all light up together when powered.
+      const picture = [
+        '..####..',
+        '.#....#.',
+        '#.#..#.#',
+        '#......#',
+        '#.#..#.#',
+        '#..##..#',
+        '.#....#.',
+        '..####..',
+      ];
+      group.add(makeBaseBoard(1.3, 0.1, 1.3, mats.matteBlackPlastic));
+      const bezel = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.12, 1.0), mats.matteBlackPlastic);
+      bezel.position.y = 0.16;
+      const dotGeo = new THREE.BoxGeometry(0.07, 0.03, 0.07);
+      const litDotMat = new THREE.MeshStandardMaterial({
+        color: 0x15803d,
+        emissive: 0x4ade80,
+        emissiveIntensity: 0.05,
+        roughness: 0.35,
+      });
+      const unlitDotMat = new THREE.MeshStandardMaterial({ color: 0x1f2d24, roughness: 0.6 });
+      glowMats.push(litDotMat);
+      localDisposables.push(dotGeo, litDotMat, unlitDotMat);
+      group.add(bezel);
+      for (let row = 0; row < 8; row++) {
+        for (let col = 0; col < 8; col++) {
+          const dot = new THREE.Mesh(dotGeo, picture[row][col] === '#' ? litDotMat : unlitDotMat);
+          dot.position.set((col - 3.5) * 0.1, 0.235, (row - 3.5) * 0.1);
+          group.add(dot);
+        }
+      }
+      break;
+    }
+
     // --- PASSIVE COMPONENTS ---
     case 'resistor': {
       group.add(makeBaseBoard(1.32, 0.08, 0.56, mats.matteBlackPlastic));
@@ -1336,6 +1372,8 @@ export function updateComponentVisual(
       gm.emissiveIntensity = active ? Math.min(5.0, 0.6 + intensity * 3.0) : 0.05;
     } else if (comp.type === 'heater_coil' || comp.type === 'soldering_iron') {
       gm.emissiveIntensity = active ? Math.min(3.8, 0.5 + intensity * 1.8) : 0;
+    } else if (comp.type === 'pixel_screen') {
+      gm.emissiveIntensity = active ? Math.min(3.2, 0.9 + intensity * 1.6) : 0.05;
     } else {
       gm.emissiveIntensity = active ? 1.2 : 0.2;
     }
