@@ -522,6 +522,24 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'CAPACITOR',
     },
   },
+  diode: {
+    type: 'diode',
+    name: 'Silicon Diode',
+    category: 'passive',
+    shortDesc: 'One-way valve for current: passes it only from (+) to (-), about 0.7V drop',
+    pins: [
+      { id: 'pos', label: '+ (Anode)', polarity: '+', offset: [0.3, 0.16, 0] },
+      { id: 'neg', label: '- (Cathode)', polarity: '-', offset: [-0.3, 0.16, 0] },
+    ],
+    maxSafeVoltage: 100,
+    maxSafeCurrent: 1,
+    learn: {
+      functionDesc: 'Silicon diode lets current flow from (+) to (-) only, and needs about 0.7V to start. Reversed, it blocks almost all current.',
+      realLifeUse: 'Rectifiers that turn AC into DC for chargers, reverse-polarity protection, and voltage drops in power supplies.',
+      howToConnect: 'Anode (+) toward the positive side, Cathode (-, the marked band) toward the load. Keep a resistor in series to limit the current.',
+      symbolCode: 'DIODE',
+    },
+  },
   inductor: {
     type: 'inductor',
     name: 'Copper Inductor Coil',

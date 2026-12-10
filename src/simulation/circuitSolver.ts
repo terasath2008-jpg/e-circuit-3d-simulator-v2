@@ -103,6 +103,9 @@ function getLedForwardVoltage(color: string): number {
   return 2.9; // blue, white, rgb
 }
 
+/** A silicon diode starts to conduct at about 0.7 V from (+) to (-) and blocks in reverse */
+const DIODE_FORWARD_VOLTAGE = 0.7;
+
 /** The dots of a Pixel Screen light together once this much voltage reaches its (+) and (-) pins */
 const PIXEL_SCREEN_FORWARD_VOLTAGE = 3.0;
 
@@ -338,6 +341,15 @@ export function solveCircuit(
           }
           break;
         }
+        case 'diode': {
+          // One-way valve: a fixed 0.7V drop when conducting, otherwise it blocks
+          if (ledConductingMap.get(c.id) ?? false) {
+            stampVoltageSource(c.id, 'pos', 'neg', DIODE_FORWARD_VOLTAGE, 0.5);
+          } else {
+            stampResistor(c.id, 'pos', 'neg', 1e7);
+          }
+          break;
+        }
         case 'pixel_screen':
         case 'picture_screen':
         case 'monitor_16_9': {
@@ -473,6 +485,10 @@ export function solveCircuit(
         const vf = c.type === 'led' ? getLedForwardVoltage(c.color) : PIXEL_SCREEN_FORWARD_VOLTAGE;
         const pictureChosen = !isPictureScreen(c.type) || pickedPictureIndex(c.id) >= 0;
         ledConductingMap.set(c.id, va - vb > vf * 0.95 && pictureChosen);
+      } else if (c.type === 'diode') {
+        const va = nodeVoltages[getNet(c.id, 'pos')];
+        const vb = nodeVoltages[getNet(c.id, 'neg')];
+        ledConductingMap.set(c.id, va - vb > DIODE_FORWARD_VOLTAGE * 0.95);
       } else if (c.type === 'relay_module') {
         const va = nodeVoltages[getNet(c.id, 'coil_pos')];
         const vb = nodeVoltages[getNet(c.id, 'coil_neg')];
@@ -586,9 +602,10 @@ export function solveCircuit(
     if (!isSource && !c.burned && masterPowerOn && !pictureIdle) {
       const exceedsV = absV > def.maxSafeVoltage;
       const exceedsI =
-        (c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
-        absI > def.maxSafeCurrent &&
-        absV > 3.2;
+        ((c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
+          absI > def.maxSafeCurrent &&
+          absV > 3.2) ||
+        (c.type === 'diode' && absI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {
         overVoltage = true;
         c.burned = true;
@@ -604,7 +621,7 @@ export function solveCircuit(
     const active =
       !c.burned &&
       masterPowerOn &&
-      (c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)
+      (c.type === 'led' || c.type === 'diode' || c.type === 'pixel_screen' || isPictureScreen(c.type)
         ? (ledConductingMap.get(c.id) ?? false) && absI > 0.001
         : isSource
           ? absI > 0.001

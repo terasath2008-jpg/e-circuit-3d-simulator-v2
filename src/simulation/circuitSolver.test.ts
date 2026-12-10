@@ -288,3 +288,64 @@ test('Challenge Mode includes 50+ levels and Challenge #3 passes with DPDT prese
   const result = ch3.evaluate(comps, dpdtPreset.wires, sim);
   assert.equal(result.passed, true, result.issues.join('; '));
 });
+
+function diodeLinkWire(id: string, fromCompId: string, fromPinId: string, toCompId: string, toPinId: string): WireInstance {
+  return { id, fromCompId, fromPinId, toCompId, toPinId, color: 'red' };
+}
+
+/** Battery (9V) -> resistor -> diode, forward (+ to anode) or reversed (cathode toward the battery) */
+function siliconDiodeLoop(forward: boolean) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const r1 = createComponentInstance('resistor', 'r1', 2, 0);
+  r1.resistance = 220;
+  const d1 = createComponentInstance('diode', 'd1', 4, 0);
+  const comps = [bat, r1, d1];
+  const wires: WireInstance[] = forward
+    ? [
+        diodeLinkWire('a1', 'bat', 'pos', 'r1', 'a'),
+        diodeLinkWire('a2', 'r1', 'b', 'd1', 'pos'),
+        diodeLinkWire('a3', 'd1', 'neg', 'bat', 'neg'),
+      ]
+    : [
+        diodeLinkWire('a1', 'bat', 'pos', 'r1', 'a'),
+        diodeLinkWire('a2', 'r1', 'b', 'd1', 'neg'),
+        diodeLinkWire('a3', 'd1', 'pos', 'bat', 'neg'),
+      ];
+  return { comps, wires, diode: d1 };
+}
+
+test('Silicon Diode passes current forward with about 0.7V drop', () => {
+  const { comps, wires, diode } = siliconDiodeLoop(true);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['d1'];
+  assert.equal(diode.burned, false);
+  assert.equal(out.active, true);
+  assert.equal(out.direction, 1);
+  assert.ok(Math.abs(out.voltageDrop - 0.7) < 0.05, `forward drop ${out.voltageDrop}`);
+  assert.ok(out.current > 0.03 && out.current < 0.045, `forward current ${out.current}`);
+});
+
+test('Silicon Diode blocks current when reversed and is not burned', () => {
+  const { comps, wires, diode } = siliconDiodeLoop(false);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['d1'];
+  assert.equal(diode.burned, false);
+  assert.equal(sim.newlyBurnedIds.includes('d1'), false);
+  assert.ok(Math.abs(out.current) < 0.0001, `reverse current ${out.current}`);
+  assert.equal(out.active, false);
+});
+
+test('Silicon Diode burns when 9V goes straight across it with no resistor', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const d1 = createComponentInstance('diode', 'd1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('b1', 'bat', 'pos', 'd1', 'pos'),
+    diodeLinkWire('b2', 'd1', 'neg', 'bat', 'neg'),
+  ];
+  const sim = solveCircuit([bat, d1], wires, true);
+  assert.equal(d1.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('d1'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});

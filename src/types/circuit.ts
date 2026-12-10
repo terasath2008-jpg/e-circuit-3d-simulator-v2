@@ -45,6 +45,7 @@ export type ComponentTypeId =
   | 'ldr_sensor'
   | 'thermistor'
   | 'pir_sensor'
+  | 'diode'
   // Heavy Machines
   | 'ac_induction_motor'
   | 'water_pump'

@@ -1027,6 +1027,19 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'diode': {
+      group.add(makeBaseBoard(0.9, 0.08, 0.44, mats.matteBlackPlastic));
+      const body = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.46, 20), mats.matteBlackPlastic);
+      body.rotation.z = Math.PI / 2;
+      body.position.y = 0.2;
+      body.castShadow = true;
+      const band = new THREE.Mesh(new THREE.CylinderGeometry(0.104, 0.104, 0.06, 20), mats.ceramicWhite);
+      band.rotation.z = Math.PI / 2;
+      band.position.set(-0.16, 0.2, 0);
+      group.add(body, band);
+      break;
+    }
+
     case 'inductor': {
       group.add(makeBaseBoard(1.2, 0.08, 0.72, mats.matteBlackPlastic));
       const core = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 12, 24), mats.darkCastIron);
