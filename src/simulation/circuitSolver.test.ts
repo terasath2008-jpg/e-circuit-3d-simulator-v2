@@ -349,3 +349,60 @@ test('Silicon Diode burns when 9V goes straight across it with no resistor', () 
   assert.ok(sim.newlyBurnedIds.includes('d1'));
   assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
 });
+
+/** Battery (9V) -> resistor -> zener, forward (anode toward battery +) or reversed (cathode toward battery +) */
+function zenerLoop(forward: boolean) {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const r1 = createComponentInstance('resistor', 'r1', 2, 0);
+  r1.resistance = 220;
+  const z1 = createComponentInstance('zener_diode', 'z1', 4, 0);
+  const comps = [bat, r1, z1];
+  const wires: WireInstance[] = forward
+    ? [
+        diodeLinkWire('z1a', 'bat', 'pos', 'r1', 'a'),
+        diodeLinkWire('z1b', 'r1', 'b', 'z1', 'pos'),
+        diodeLinkWire('z1c', 'z1', 'neg', 'bat', 'neg'),
+      ]
+    : [
+        diodeLinkWire('z1a', 'bat', 'pos', 'r1', 'a'),
+        diodeLinkWire('z1b', 'r1', 'b', 'z1', 'neg'),
+        diodeLinkWire('z1c', 'z1', 'pos', 'bat', 'neg'),
+      ];
+  return { comps, wires, zener: z1 };
+}
+
+test('Zener Diode (5.1V) conducts forward like a diode with about 0.7V drop', () => {
+  const { comps, wires, zener } = zenerLoop(true);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['z1'];
+  assert.equal(zener.burned, false);
+  assert.equal(out.active, true);
+  assert.equal(out.direction, 1);
+  assert.ok(Math.abs(out.voltageDrop - 0.7) < 0.05, `forward drop ${out.voltageDrop}`);
+});
+
+test('Zener Diode (5.1V) holds about 5.1V when reversed and is not burned', () => {
+  const { comps, wires, zener } = zenerLoop(false);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['z1'];
+  assert.equal(zener.burned, false);
+  assert.equal(sim.newlyBurnedIds.includes('z1'), false);
+  assert.ok(Math.abs(Math.abs(out.voltageDrop) - 5.1) < 0.1, `breakdown drop ${out.voltageDrop}`);
+  assert.ok(Math.abs(Math.abs(out.current) - 0.0177) < 0.002, `breakdown current ${out.current}`);
+  assert.equal(out.active, true);
+});
+
+test('Zener Diode (5.1V) burns when 9V goes straight across it reversed with no resistor', () => {
+  const bat = createComponentInstance('battery_car', 'bat', 0, 0);
+  bat.voltage = 9;
+  const z1 = createComponentInstance('zener_diode', 'z1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('zb1', 'bat', 'pos', 'z1', 'neg'),
+    diodeLinkWire('zb2', 'z1', 'pos', 'bat', 'neg'),
+  ];
+  const sim = solveCircuit([bat, z1], wires, true);
+  assert.equal(z1.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('z1'));
+  assert.match(sim.overVoltageAlert ?? '', /OVER VOLTAGE/i);
+});

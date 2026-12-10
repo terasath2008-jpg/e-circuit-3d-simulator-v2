@@ -105,6 +105,8 @@ function getLedForwardVoltage(color: string): number {
 
 /** A silicon diode starts to conduct at about 0.7 V from (+) to (-) and blocks in reverse */
 const DIODE_FORWARD_VOLTAGE = 0.7;
+/** A zener holds this voltage across it when reverse-biased past breakdown */
+const ZENER_VOLTAGE = 5.1;
 
 /** The dots of a Pixel Screen light together once this much voltage reaches its (+) and (-) pins */
 const PIXEL_SCREEN_FORWARD_VOLTAGE = 3.0;
@@ -185,6 +187,7 @@ export function solveCircuit(
   const numNets = rootToIdx.size;
   const relayEnergizedMap = new Map<string, boolean>();
   const ledConductingMap = new Map<string, boolean>();
+  const zenerModeMap = new Map<string, 'fwd' | 'rev' | 'off'>();
 
   // Run 4 iterative passes for nonlinear elements (LED diodes, Relays, Inverters)
   let nodeVoltages = new Array<number>(numNets).fill(0);
@@ -350,6 +353,18 @@ export function solveCircuit(
           }
           break;
         }
+        case 'zener_diode': {
+          // Forward like a diode; reversed past breakdown it holds 5.1V; otherwise it blocks
+          const mode = zenerModeMap.get(c.id) ?? 'off';
+          if (mode === 'fwd') {
+            stampVoltageSource(c.id, 'pos', 'neg', DIODE_FORWARD_VOLTAGE, 0.5);
+          } else if (mode === 'rev') {
+            stampVoltageSource(c.id, 'neg', 'pos', ZENER_VOLTAGE, 2);
+          } else {
+            stampResistor(c.id, 'pos', 'neg', 1e7);
+          }
+          break;
+        }
         case 'pixel_screen':
         case 'picture_screen':
         case 'monitor_16_9': {
@@ -489,6 +504,13 @@ export function solveCircuit(
         const va = nodeVoltages[getNet(c.id, 'pos')];
         const vb = nodeVoltages[getNet(c.id, 'neg')];
         ledConductingMap.set(c.id, va - vb > DIODE_FORWARD_VOLTAGE * 0.95);
+      } else if (c.type === 'zener_diode') {
+        const va = nodeVoltages[getNet(c.id, 'pos')];
+        const vb = nodeVoltages[getNet(c.id, 'neg')];
+        zenerModeMap.set(
+          c.id,
+          va - vb > DIODE_FORWARD_VOLTAGE * 0.95 ? 'fwd' : vb - va > ZENER_VOLTAGE * 0.95 ? 'rev' : 'off'
+        );
       } else if (c.type === 'relay_module') {
         const va = nodeVoltages[getNet(c.id, 'coil_pos')];
         const vb = nodeVoltages[getNet(c.id, 'coil_neg')];
@@ -605,7 +627,7 @@ export function solveCircuit(
         ((c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
           absI > def.maxSafeCurrent &&
           absV > 3.2) ||
-        (c.type === 'diode' && absI > def.maxSafeCurrent);
+        ((c.type === 'diode' || c.type === 'zener_diode') && absI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {
         overVoltage = true;
         c.burned = true;

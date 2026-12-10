@@ -540,6 +540,24 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'DIODE',
     },
   },
+  zener_diode: {
+    type: 'zener_diode',
+    name: 'Zener Diode (5.1V)',
+    category: 'passive',
+    shortDesc: 'Diode that holds a steady 5.1V when reversed, used to make a stable voltage',
+    pins: [
+      { id: 'pos', label: '+ (Anode)', polarity: '+', offset: [0.3, 0.16, 0] },
+      { id: 'neg', label: '- (Cathode)', polarity: '-', offset: [-0.3, 0.16, 0] },
+    ],
+    maxSafeVoltage: 60,
+    maxSafeCurrent: 0.2,
+    learn: {
+      functionDesc: 'Forward, a zener acts like a normal diode (about 0.7V). Reversed, it keeps the voltage across it at 5.1V once the supply is higher, and it shunts the extra current.',
+      realLifeUse: 'Voltage reference and regulator in power supplies, meters, and protection of sensitive inputs from voltage spikes.',
+      howToConnect: 'Reverse it: Cathode (- band) toward the higher voltage, Anode (+) toward ground. Always put a resistor in series to limit the current.',
+      symbolCode: 'ZENER',
+    },
+  },
   inductor: {
     type: 'inductor',
     name: 'Copper Inductor Coil',
