@@ -6,12 +6,18 @@ interface TitleOverlayProps {
   onStart: (mode: GameMode) => void;
   selectedMode: GameMode;
   onSelectMode: (mode: GameMode) => void;
+  canContinue: boolean;
+  onContinue: () => void;
+  onStartFresh: () => void;
 }
 
 export const TitleOverlay: React.FC<TitleOverlayProps> = ({
   onStart,
   selectedMode,
   onSelectMode,
+  canContinue,
+  onContinue,
+  onStartFresh,
 }) => {
   return (
     <div className="fixed inset-0 z-30 flex flex-col justify-between p-6 md:p-12 pointer-events-none">
@@ -142,6 +148,25 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
             Enter 3D Workbench
           </button>
         </div>
+
+        {canContinue && (
+          <div className="flex flex-wrap items-center gap-2 mt-4 text-xs font-mono-tech">
+            <button
+              type="button"
+              onClick={onContinue}
+              className="px-3 py-1.5 rounded-md border border-sky-400/60 bg-sky-500/10 text-sky-200 hover:border-sky-300 transition cursor-pointer"
+            >
+              Continue last circuit
+            </button>
+            <button
+              type="button"
+              onClick={onStartFresh}
+              className="px-3 py-1.5 rounded-md border border-slate-700 text-slate-300 hover:border-slate-500 transition cursor-pointer"
+            >
+              Start fresh
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Single flat control hint line */}

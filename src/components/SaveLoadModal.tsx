@@ -37,6 +37,7 @@ interface SaveLoadModalProps {
   onDeleteEntry: (id: string) => void;
   onImportPayload: (payload: SerializedCircuitPayload) => void;
   onLoadPreset: (preset: CircuitPreset) => void;
+  openedPresetIds: string[];
   onClose: () => void;
 }
 
@@ -67,6 +68,7 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
   onDeleteEntry,
   onImportPayload,
   onLoadPreset,
+  openedPresetIds,
   onClose,
 }) => {
   const [tab, setTab] = useState<SaveLoadTab>(initialTab);
@@ -471,7 +473,10 @@ export const SaveLoadModal: React.FC<SaveLoadModalProps> = ({
                   className="w-full p-3.5 rounded-lg border border-slate-800 hover:border-sky-400 bg-slate-900/80 text-left transition cursor-pointer"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-display font-bold text-sm text-white">
+                    <div className="flex items-center gap-1.5 font-display font-bold text-sm text-white">
+                      {openedPresetIds.includes(preset.id) && (
+                        <Check className="w-3.5 h-3.5 text-emerald-400" aria-label="Opened" />
+                      )}
                       {preset.name}
                     </div>
                     <span className="text-[11px] font-mono-tech text-sky-300">

@@ -54,10 +54,19 @@ import type {
   WireInstance,
 } from './types/circuit';
 import { getHistoryShortcut, pushBounded } from './utils/undoHistory';
+import {
+  type BoardState,
+  loadLastBoard,
+  loadOpenedPresets,
+  saveLastBoard,
+  saveOpenedPresets,
+} from './utils/progressStorage';
 
 const STORAGE_PROGRESS_KEY = 'ecircuit_completed_challenges_v1';
 // Slider drags and quick edits to one part within this gap count as a single undo step
 const VALUE_EDIT_GROUP_MS = 1500;
+// The board is saved this long after the last change
+const BOARD_SAVE_DELAY_MS = 1000;
 // Parts that change state when clicked in 3D
 const CLICK_TOGGLE_TYPES: ComponentTypeId[] = [
   'switch_spst',
@@ -161,6 +170,7 @@ export default function App() {
       return [];
     }
   });
+  const [openedPresetIds, setOpenedPresetIds] = useState<string[]>(() => loadOpenedPresets(localStorage));
   const [modalKind, setModalKind] = useState<'challenges' | null>(null);
   const [storageModalTab, setStorageModalTab] = useState<SaveLoadTab | null>(null);
   const [checkFeedback, setCheckFeedback] = useState<ChallengeCheckResult | null>(null);
@@ -178,6 +188,46 @@ export default function App() {
   useEffect(() => {
     document.body.dataset.state = screenState;
   }, [screenState]);
+
+  // Saved board is offered on the title screen only, never forced over a board on screen
+  const lastBoard = useMemo(
+    () => (screenState === 'title' ? loadLastBoard(localStorage) : null),
+    [screenState]
+  );
+
+  // Autosave: one quiet note at most when the browser refuses storage
+  const storageNoteShownRef = useRef(false);
+  const noteStorageProblem = () => {
+    if (storageNoteShownRef.current) return;
+    storageNoteShownRef.current = true;
+    setToastMessage('Progress cannot be saved on this device. The game still works.');
+  };
+  const pendingBoardRef = useRef<BoardState | null>(null);
+  const boardEffectStartedRef = useRef(false);
+  const flushBoardSave = () => {
+    const board = pendingBoardRef.current;
+    if (!board) return;
+    pendingBoardRef.current = null;
+    try {
+      saveLastBoard(localStorage, board);
+    } catch {
+      noteStorageProblem();
+    }
+  };
+  useEffect(() => {
+    // The starting demo board is not a change, so it is not saved
+    if (!boardEffectStartedRef.current) {
+      boardEffectStartedRef.current = true;
+      return;
+    }
+    pendingBoardRef.current = { components, wires, masterVoltage, useMasterVoltage, resistanceScale, masterPowerOn };
+    const timer = window.setTimeout(flushBoardSave, BOARD_SAVE_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [components, wires, masterPowerOn, useMasterVoltage, masterVoltage, resistanceScale]);
+  useEffect(() => {
+    window.addEventListener('pagehide', flushBoardSave);
+    return () => window.removeEventListener('pagehide', flushBoardSave);
+  }, []);
 
   // Brief E-CIRCUIT loading logo splash
   useEffect(() => {
@@ -548,8 +598,49 @@ export default function App() {
     setMasterPowerOn(true);
     setSelectedId(null);
     setCheckFeedback(null);
+    setOpenedPresetIds((prev) => {
+      if (prev.includes(preset.id)) return prev;
+      const next = [...prev, preset.id];
+      try {
+        saveOpenedPresets(localStorage, next);
+      } catch {
+        noteStorageProblem();
+      }
+      return next;
+    });
     soundEngine.playPlace();
     setToastMessage(`Loaded preset: ${preset.name}`);
+  };
+
+  // Title screen choices: a restored board starts with empty undo and redo history
+  const clearHistoryAndSelection = () => {
+    setUndoStack([]);
+    setRedoStack([]);
+    setSelectedId(null);
+    setCheckFeedback(null);
+    valueEditRef.current = null;
+    pendingMoveRef.current = null;
+  };
+
+  const handleContinueLastBoard = () => {
+    if (!lastBoard) return;
+    handleStartGame(gameMode);
+    setComponents(lastBoard.components.map((c) => ({ ...c })));
+    setWires(lastBoard.wires.map((w) => ({ ...w })));
+    setMasterVoltage(lastBoard.masterVoltage);
+    setUseMasterVoltage(lastBoard.useMasterVoltage);
+    setResistanceScale(lastBoard.resistanceScale);
+    setMasterPowerOn(lastBoard.masterPowerOn);
+    clearHistoryAndSelection();
+    setToastMessage(`Continued your last circuit (${lastBoard.components.length} parts).`);
+  };
+
+  const handleStartFresh = () => {
+    handleStartGame(gameMode);
+    setComponents([]);
+    setWires([]);
+    clearHistoryAndSelection();
+    setToastMessage('Started fresh with an empty board. Add a Battery from the Toolbox.');
   };
 
   const engineerRank = useMemo(
@@ -775,6 +866,9 @@ export default function App() {
           selectedMode={gameMode}
           onSelectMode={setGameMode}
           onStart={handleStartGame}
+          canContinue={lastBoard !== null}
+          onContinue={handleContinueLastBoard}
+          onStartFresh={handleStartFresh}
         />
       )}
 
@@ -1225,6 +1319,7 @@ export default function App() {
         onDeleteEntry={handleDeleteEntry}
         onImportPayload={handleImportPayload}
         onLoadPreset={handleLoadPreset}
+        openedPresetIds={openedPresetIds}
         onClose={() => setStorageModalTab(null)}
       />
 
