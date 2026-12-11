@@ -118,6 +118,9 @@ const TRANSISTOR_MAX_BASE_CURRENT = 0.05;
 /** Op-amp: open-loop gain, and the output stage resistance it drives through */
 const OPAMP_GAIN = 1e5;
 const OPAMP_OUT_R = 50;
+/** Seven-segment display: bars a to g and the dot; each bar is one LED to the common (-) leg */
+const SEG_CHANNELS = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'dp'] as const;
+const SEG_FORWARD_VOLTAGE = 1.9;
 /** LM35: 10mV per degree Celsius, read from 0 to 150 degrees on the sensor slider */
 const LM35_VOLTS_PER_DEGREE = 0.01;
 const LM35_MAX_DEGREES = 150;
@@ -410,6 +413,18 @@ export function solveCircuit(
           }
           break;
         }
+        case 'seven_segment': {
+          // Common (-) legs are tied together inside the display; each bar is one red LED to COM
+          stampResistor(c.id, 'com', 'com2', 0.01);
+          for (const ch of SEG_CHANNELS) {
+            if (ledConductingMap.get(`${c.id}#${ch}`) ?? false) {
+              stampVoltageSource(c.id, ch, 'com', SEG_FORWARD_VOLTAGE, 1.5);
+            } else {
+              stampResistor(c.id, ch, 'com', 1e7);
+            }
+          }
+          break;
+        }
         case 'opamp': {
           // Op-amp: high-impedance inputs; the output is a gain stage (lin), or stuck at the supply (high) or 0V (low)
           stampResistor(c.id, 'vcc', 'gnd', 1e7);
@@ -664,6 +679,12 @@ export function solveCircuit(
       } else if (c.type === 'npn_transistor') {
         const vbe = nodeVoltages[getNet(c.id, 'b')] - nodeVoltages[getNet(c.id, 'e')];
         ledConductingMap.set(c.id, vbe > TRANSISTOR_BE_VOLTAGE * 0.95);
+      } else if (c.type === 'seven_segment') {
+        const vComS = nodeVoltages[getNet(c.id, 'com')];
+        for (const ch of SEG_CHANNELS) {
+          const vCh = nodeVoltages[getNet(c.id, ch)];
+          ledConductingMap.set(`${c.id}#${ch}`, vCh - vComS > SEG_FORWARD_VOLTAGE * 0.95);
+        }
       } else if (c.type === 'opamp') {
         const vgO = nodeVoltages[getNet(c.id, 'gnd')] ?? 0;
         const supplyO = (nodeVoltages[getNet(c.id, 'vcc')] ?? 0) - vgO;
@@ -765,6 +786,12 @@ export function solveCircuit(
     } else if (c.type === 'not_gate') {
       vDrop = (pinVoltages['vcc'] ?? 0) - (pinVoltages['gnd'] ?? 0);
       current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'out')) ?? 0);
+    } else if (c.type === 'seven_segment') {
+      // Voltage: the bar with the biggest drop; current: all bars added up, worst bar kept for the burn check
+      const segV = SEG_CHANNELS.map((ch) => (pinVoltages[ch] ?? 0) - (pinVoltages['com'] ?? 0));
+      vDrop = segV.reduce((best, v) => (Math.abs(v) > Math.abs(best) ? v : best), 0);
+      rgbChannelAmps = SEG_CHANNELS.map((ch) => Math.abs(pinCurrentIntoNet.get(pinKey(c.id, ch)) ?? 0));
+      current = rgbChannelAmps.reduce((sum, i) => sum + i, 0);
     } else if (c.type === 'opamp') {
       vDrop = (pinVoltages['vcc'] ?? 0) - (pinVoltages['gnd'] ?? 0);
       const opModeNow = opampModeMap.get(c.id) ?? 'lin';
@@ -786,7 +813,10 @@ export function solveCircuit(
     const absV = Math.abs(vDrop);
     const absI = Math.abs(current);
     const rgbWorstI = Math.max(0, ...rgbChannelAmps);
-    const rgbAnyOn = RGB_LED_CHANNELS.some((ch) => ledConductingMap.get(`${c.id}#${ch}`) ?? false);
+    const rgbAnyOn =
+      c.type === 'seven_segment'
+        ? SEG_CHANNELS.some((ch) => ledConductingMap.get(`${c.id}#${ch}`) ?? false)
+        : RGB_LED_CHANNELS.some((ch) => ledConductingMap.get(`${c.id}#${ch}`) ?? false);
     const powerWatts = absV * absI;
     const isSource = POWER_SOURCE_TYPES.has(c.type);
 
@@ -833,7 +863,8 @@ export function solveCircuit(
           absI > def.maxSafeCurrent) ||
         (c.type === 'fuse' && absI > def.maxSafeCurrent) ||
         (c.type === 'varistor' && absI > def.maxSafeCurrent) ||
-        (c.type === 'rgb_led' && rgbWorstI > def.maxSafeCurrent);
+        (c.type === 'rgb_led' && rgbWorstI > def.maxSafeCurrent) ||
+        (c.type === 'seven_segment' && rgbWorstI > def.maxSafeCurrent);
       if (exceedsV || exceedsI) {
         overVoltage = true;
         c.burned = true;
@@ -845,6 +876,9 @@ export function solveCircuit(
             : `Over-voltage (${burnV.toFixed(1)}V > ${def.maxSafeVoltage}V max)`;
           if (c.type === 'npn_transistor' && transistorBaseI > TRANSISTOR_MAX_BASE_CURRENT) {
             c.burnReason = `Base current too high (${(transistorBaseI * 1000).toFixed(0)}mA) — add a base resistor (about 1k)!`;
+          }
+          if (exceedsI && c.type === 'seven_segment') {
+            c.burnReason = `Over-current (${(rgbWorstI * 1000).toFixed(0)}mA on one bar > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor on that bar!`;
           }
           if (exceedsI && c.type === 'rgb_led') {
             c.burnReason = `Over-current (${(rgbWorstI * 1000).toFixed(0)}mA on one colour > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor on that colour leg!`;
@@ -860,7 +894,7 @@ export function solveCircuit(
     const active =
       !c.burned &&
       masterPowerOn &&
-      (c.type === 'rgb_led'
+      (c.type === 'rgb_led' || c.type === 'seven_segment'
         ? rgbAnyOn && absI > 0.001
         : c.type === 'led' || c.type === 'ir_led' || c.type === 'diode' || c.type === 'npn_transistor' || c.type === 'not_gate' || c.type === 'pixel_screen' || isPictureScreen(c.type)
         ? (ledConductingMap.get(c.id) ?? false) && absI > 0.001
@@ -877,6 +911,8 @@ export function solveCircuit(
     if (active) {
       if (c.type === 'led' || c.type === 'ir_led') {
         intensity = Math.min(2.0, absI / 0.02);
+      } else if (c.type === 'seven_segment') {
+        intensity = Math.min(2.0, rgbWorstI / 0.012);
       } else if (c.type === 'rgb_led') {
         intensity = Math.min(2.0, absI / 0.04);
       } else if (c.type === 'pixel_screen' || isPictureScreen(c.type)) {

@@ -53,6 +53,7 @@ export type ComponentTypeId =
   | 'not_gate'
   | 'lm35_sensor'
   | 'opamp'
+  | 'seven_segment'
   | 'zener_diode'
   | 'fuse'
   | 'varistor'

@@ -908,3 +908,59 @@ test('Op-amp non-inverting amplifier of 2x: 1V in gives about 2V out', () => {
   assert.ok(Math.abs(outV - 2) < 0.1, `output ${outV}`);
 });
 
+
+/** Battery (5V) -> one resistor per lit bar -> seven-segment bar pins; COM goes back to battery (-) */
+function sevenSegLoop(bars: string[], resistance: number, batteryVolts = 5) {
+  const bat = createComponentInstance('battery_aa', 'bat', 0, 0);
+  bat.voltage = batteryVolts;
+  const seg = createComponentInstance('seven_segment', 'seg1', 6, 0);
+  const comps = [bat, seg];
+  const wires: WireInstance[] = [];
+  bars.forEach((bar, i) => {
+    const r = createComponentInstance('resistor', `r_${bar}`, 2, i);
+    r.resistance = resistance;
+    comps.push(r);
+    wires.push(diodeLinkWire(`sw_in_${bar}`, 'bat', 'pos', `r_${bar}`, 'a'));
+    wires.push(diodeLinkWire(`sw_out_${bar}`, `r_${bar}`, 'b', 'seg1', bar));
+  });
+  wires.push(diodeLinkWire('sw_common', 'seg1', 'com', 'bat', 'neg'));
+  return { comps, wires, seg };
+}
+
+test('Seven-segment display lights one bar on 5V with a 330 ohm resistor and does not burn', () => {
+  const { comps, wires, seg } = sevenSegLoop(['a'], 330);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['seg1'];
+  assert.equal(seg.burned, false);
+  assert.equal(out.active, true);
+  assert.ok(out.current > 0.007 && out.current < 0.012, `bar current ${out.current}`);
+});
+
+test('Seven-segment display with several bars on (a, b, c, d, e, f, g) does not burn at 330 ohm each', () => {
+  const { comps, wires, seg } = sevenSegLoop(['a', 'b', 'c', 'd', 'e', 'f', 'g'], 330);
+  const sim = solveCircuit(comps, wires, true);
+  const out = sim.components['seg1'];
+  assert.equal(seg.burned, false);
+  assert.equal(out.active, true);
+  assert.ok(out.current > 0.05, `total current ${out.current}`);
+});
+
+test('Seven-segment display burns when one bar gets too much current (100 ohm on 5V)', () => {
+  const { comps, wires, seg } = sevenSegLoop(['b'], 100);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(seg.burned, true);
+  assert.ok(sim.newlyBurnedIds.includes('seg1'));
+  assert.match(seg.burnReason ?? '', /Over-current/);
+});
+
+test('Seven-segment display bar with 5V straight on and no resistor burns', () => {
+  const bat = createComponentInstance('battery_aa', 'bat', 0, 0);
+  bat.voltage = 5;
+  const seg = createComponentInstance('seven_segment', 'seg1', 4, 0);
+  const wires: WireInstance[] = [
+    diodeLinkWire('sg1', 'bat', 'pos', 'seg1', 'a'),
+    diodeLinkWire('sg2', 'seg1', 'com', 'bat', 'neg'),
+  ];
+  solveCircuit([bat, seg], wires, true);
+  assert.equal(seg.burned, true);
+});

@@ -1164,6 +1164,40 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'seven_segment': {
+      // Black digit housing with eight red bars (seven segments and the dot) that light separately
+      group.add(makeBaseBoard(1.0, 0.08, 0.9, mats.matteBlackPlastic));
+      const housing = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.2, 0.78), mats.matteBlackPlastic);
+      housing.position.y = 0.2;
+      housing.castShadow = true;
+      group.add(housing);
+      const barLayout: Array<{ channel: string; x: number; z: number; w: number; d: number }> = [
+        { channel: 'a', x: 0, z: -0.27, w: 0.3, d: 0.06 },
+        { channel: 'g', x: 0, z: 0, w: 0.3, d: 0.06 },
+        { channel: 'd', x: 0, z: 0.27, w: 0.3, d: 0.06 },
+        { channel: 'f', x: -0.17, z: -0.135, w: 0.06, d: 0.2 },
+        { channel: 'b', x: 0.17, z: -0.135, w: 0.06, d: 0.2 },
+        { channel: 'e', x: -0.17, z: 0.135, w: 0.06, d: 0.2 },
+        { channel: 'c', x: 0.17, z: 0.135, w: 0.06, d: 0.2 },
+        { channel: 'dp', x: 0.27, z: 0.27, w: 0.07, d: 0.07 },
+      ];
+      for (const bar of barLayout) {
+        const barMat = new THREE.MeshStandardMaterial({
+          color: 0x3f0a0a,
+          emissive: 0xef4444,
+          emissiveIntensity: 0.12,
+          roughness: 0.3,
+        });
+        barMat.userData.channel = bar.channel;
+        glowMats.push(barMat);
+        localDisposables.push(barMat);
+        const barMesh = new THREE.Mesh(new THREE.BoxGeometry(bar.w, 0.04, bar.d), barMat);
+        barMesh.position.set(bar.x, 0.32, bar.z);
+        group.add(barMesh);
+      }
+      break;
+    }
+
     case 'opamp': {
       // Small triangle-marked amplifier chip with a notch and the triangle sign on top
       group.add(makeBaseBoard(0.9, 0.08, 0.72, mats.pcbGreen));
@@ -1695,6 +1729,13 @@ export function updateComponentVisual(
       gm.color.copy(_ledColor);
       gm.emissive.copy(_ledColor);
       gm.emissiveIntensity = active ? Math.min(4.2, 0.8 + intensity * 2.4) : 0.12;
+    } else if (comp.type === 'seven_segment') {
+      // Each bar lights only when its own pin is driven above COM
+      const channel = gm.userData.channel as string | undefined;
+      const pv = simOut?.pinVoltages;
+      const drop = channel && pv ? (pv[channel] ?? 0) - (pv['com'] ?? 0) : 0;
+      const on = active && drop > 1.2;
+      gm.emissiveIntensity = on ? Math.min(4.2, 0.8 + intensity * 2.4) : 0.12;
     } else if (comp.type === 'rgb_led') {
       // Each die lights only when its own colour leg has enough voltage across it
       const channel = gm.userData.channel as string | undefined;
