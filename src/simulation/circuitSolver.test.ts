@@ -832,3 +832,79 @@ test('LM35 burns when its supply goes above 35V', () => {
   solveCircuit(comps, wires, true);
   assert.equal(lm.burned, true);
 });
+
+// Op-amp: inputs IN+ and IN- from two batteries, supply from a 12V battery, OUT to a LED or a load
+function opampRig(vPlus: number, vMinus: number, supplyV = 12) {
+  const bat = createComponentInstance('battery_aa', 'bat', 0, 0);
+  bat.voltage = supplyV;
+  const op = createComponentInstance('opamp', 'op1', 3, 0);
+  const vp = createComponentInstance('battery_aa', 'vp', 0, 3);
+  vp.voltage = vPlus;
+  const vm = createComponentInstance('battery_aa', 'vm', 0, 6);
+  vm.voltage = vMinus;
+  const load = createComponentInstance('resistor', 'rl', 6, 0);
+  load.resistance = 1000;
+  const wires: WireInstance[] = [
+    g2Wire('o1', 'bat', 'pos', 'op1', 'vcc'),
+    g2Wire('o2', 'bat', 'neg', 'op1', 'gnd'),
+    g2Wire('o3', 'vp', 'pos', 'op1', 'inp'),
+    g2Wire('o4', 'vp', 'neg', 'bat', 'neg'),
+    g2Wire('o5', 'vm', 'pos', 'op1', 'inn'),
+    g2Wire('o6', 'vm', 'neg', 'bat', 'neg'),
+    g2Wire('o7', 'op1', 'out', 'rl', 'a'),
+    g2Wire('o8', 'rl', 'b', 'bat', 'neg'),
+  ];
+  return { comps: [bat, op, vp, vm, load], wires, op };
+}
+
+test('Op-amp acts as a comparator: OUT goes to the supply when IN+ is higher than IN-', () => {
+  const { comps, wires, op } = opampRig(2.0, 1.0);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(op.burned, false);
+  const outV = sim.components['rl'].voltageDrop;
+  assert.ok(outV > 11, `output ${outV}`);
+});
+
+test('Op-amp output goes to 0V when IN+ is lower than IN-', () => {
+  const { comps, wires, op } = opampRig(1.0, 2.0);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(op.burned, false);
+  assert.ok(Math.abs(sim.components['rl'].voltageDrop) < 0.5, `output ${sim.components['rl'].voltageDrop}`);
+});
+
+test('Op-amp with no power gives no output', () => {
+  const { comps, wires } = opampRig(2.0, 1.0, 0);
+  const sim = solveCircuit(comps, wires, true);
+  assert.ok(Math.abs(sim.components['rl'].voltageDrop) < 0.2, `output ${sim.components['rl'].voltageDrop}`);
+});
+
+test('Op-amp non-inverting amplifier of 2x: 1V in gives about 2V out', () => {
+  const bat = createComponentInstance('battery_aa', 'bat', 0, 0);
+  bat.voltage = 12;
+  const op = createComponentInstance('opamp', 'op1', 3, 0);
+  const sig = createComponentInstance('battery_aa', 'sig', 0, 3);
+  sig.voltage = 1;
+  const rg = createComponentInstance('resistor', 'rg', 3, 3);
+  rg.resistance = 1000;
+  const rf = createComponentInstance('resistor', 'rf', 5, 3);
+  rf.resistance = 1000;
+  const rl = createComponentInstance('resistor', 'rl', 6, 0);
+  rl.resistance = 10000;
+  const wires: WireInstance[] = [
+    g2Wire('a1', 'bat', 'pos', 'op1', 'vcc'),
+    g2Wire('a2', 'bat', 'neg', 'op1', 'gnd'),
+    g2Wire('a3', 'sig', 'pos', 'op1', 'inp'),
+    g2Wire('a4', 'sig', 'neg', 'bat', 'neg'),
+    g2Wire('a5', 'op1', 'inn', 'rg', 'a'),
+    g2Wire('a6', 'rg', 'b', 'bat', 'neg'),
+    g2Wire('a7', 'op1', 'inn', 'rf', 'a'),
+    g2Wire('a8', 'rf', 'b', 'op1', 'out'),
+    g2Wire('a9', 'op1', 'out', 'rl', 'a'),
+    g2Wire('a10', 'rl', 'b', 'bat', 'neg'),
+  ];
+  const sim = solveCircuit([bat, op, sig, rg, rf, rl], wires, true);
+  assert.equal(op.burned, false);
+  const outV = sim.components['rl'].voltageDrop;
+  assert.ok(Math.abs(outV - 2) < 0.1, `output ${outV}`);
+});
+

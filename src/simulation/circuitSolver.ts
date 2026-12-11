@@ -115,6 +115,9 @@ const TRANSISTOR_SAT_VOLTAGE = 0.2;
 /** Base current above 50mA burns the base junction (add a base resistor) */
 const TRANSISTOR_MAX_BASE_CURRENT = 0.05;
 
+/** Op-amp: open-loop gain, and the output stage resistance it drives through */
+const OPAMP_GAIN = 1e5;
+const OPAMP_OUT_R = 50;
 /** LM35: 10mV per degree Celsius, read from 0 to 150 degrees on the sensor slider */
 const LM35_VOLTS_PER_DEGREE = 0.01;
 const LM35_MAX_DEGREES = 150;
@@ -205,6 +208,7 @@ export function solveCircuit(
   const relayEnergizedMap = new Map<string, boolean>();
   const ledConductingMap = new Map<string, boolean>();
   const zenerModeMap = new Map<string, 'fwd' | 'rev' | 'off'>();
+  const opampModeMap = new Map<string, 'lin' | 'high' | 'low' | 'off'>();
   const varistorModeMap = new Map<string, 'pos' | 'neg' | 'off'>();
   const photodiodeModeMap = new Map<string, 'fwd' | 'off'>();
 
@@ -403,6 +407,32 @@ export function solveCircuit(
             stampResistor(c.id, 'vcc', 'out', 50);
           } else {
             stampResistor(c.id, 'out', 'gnd', 50);
+          }
+          break;
+        }
+        case 'opamp': {
+          // Op-amp: high-impedance inputs; the output is a gain stage (lin), or stuck at the supply (high) or 0V (low)
+          stampResistor(c.id, 'vcc', 'gnd', 1e7);
+          stampResistor(c.id, 'inp', 'gnd', 1e9);
+          stampResistor(c.id, 'inn', 'gnd', 1e9);
+          const opMode = opampModeMap.get(c.id) ?? 'lin';
+          if (opMode === 'lin') {
+            // Norton form of OUT = OPAMP_GAIN * (IN+ - IN-), with OPAMP_OUT_R as the output resistance
+            const gOut = 1 / OPAMP_OUT_R;
+            const gm = OPAMP_GAIN * gOut;
+            const oNet = getNet(c.id, 'out');
+            const pNet = getNet(c.id, 'inp');
+            const nNet = getNet(c.id, 'inn');
+            G[oNet][oNet] += gOut;
+            G[oNet][pNet] -= gm;
+            G[oNet][nNet] += gm;
+          } else if (opMode === 'high' || opMode === 'low') {
+            const railNow = opMode === 'high'
+              ? Math.max(0, (nodeVoltages[getNet(c.id, 'vcc')] ?? 0) - (nodeVoltages[getNet(c.id, 'gnd')] ?? 0))
+              : 0;
+            stampVoltageSource(c.id, 'out', 'gnd', railNow, OPAMP_OUT_R);
+          } else {
+            stampResistor(c.id, 'out', 'gnd', 1e8);
           }
           break;
         }
@@ -634,6 +664,15 @@ export function solveCircuit(
       } else if (c.type === 'npn_transistor') {
         const vbe = nodeVoltages[getNet(c.id, 'b')] - nodeVoltages[getNet(c.id, 'e')];
         ledConductingMap.set(c.id, vbe > TRANSISTOR_BE_VOLTAGE * 0.95);
+      } else if (c.type === 'opamp') {
+        const vgO = nodeVoltages[getNet(c.id, 'gnd')] ?? 0;
+        const supplyO = (nodeVoltages[getNet(c.id, 'vcc')] ?? 0) - vgO;
+        const diffO = (nodeVoltages[getNet(c.id, 'inp')] ?? 0) - (nodeVoltages[getNet(c.id, 'inn')] ?? 0);
+        const linO = OPAMP_GAIN * diffO;
+        opampModeMap.set(
+          c.id,
+          !masterPowerOn || supplyO <= 1 ? 'off' : linO >= supplyO ? 'high' : linO <= 0 ? 'low' : 'lin'
+        );
       } else if (c.type === 'not_gate') {
         const supply = nodeVoltages[getNet(c.id, 'vcc')] - nodeVoltages[getNet(c.id, 'gnd')];
         const vin = nodeVoltages[getNet(c.id, 'in')] - nodeVoltages[getNet(c.id, 'gnd')];
@@ -726,6 +765,17 @@ export function solveCircuit(
     } else if (c.type === 'not_gate') {
       vDrop = (pinVoltages['vcc'] ?? 0) - (pinVoltages['gnd'] ?? 0);
       current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'out')) ?? 0);
+    } else if (c.type === 'opamp') {
+      vDrop = (pinVoltages['vcc'] ?? 0) - (pinVoltages['gnd'] ?? 0);
+      const opModeNow = opampModeMap.get(c.id) ?? 'lin';
+      if (opModeNow === 'lin') {
+        // Current the op-amp pushes into the output net: gain stage current minus what the output voltage already holds
+        const diffNow = (pinVoltages['inp'] ?? 0) - (pinVoltages['inn'] ?? 0);
+        const outRel = (pinVoltages['out'] ?? 0) - (pinVoltages['gnd'] ?? 0);
+        current = Math.abs((OPAMP_GAIN * diffNow - outRel) / OPAMP_OUT_R);
+      } else {
+        current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'out')) ?? 0);
+      }
     } else if (c.type === 'lm35_sensor') {
       vDrop = (pinVoltages['out'] ?? 0) - (pinVoltages['gnd'] ?? 0);
       current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'out')) ?? 0);
@@ -775,7 +825,7 @@ export function solveCircuit(
       const exceedsV = burnV > def.maxSafeVoltage;
       const exceedsI =
         (c.type === 'npn_transistor' && (absI > def.maxSafeCurrent || transistorBaseI > TRANSISTOR_MAX_BASE_CURRENT)) ||
-        ((c.type === 'not_gate' || c.type === 'lm35_sensor') && absI > def.maxSafeCurrent) ||
+        ((c.type === 'not_gate' || c.type === 'lm35_sensor' || c.type === 'opamp') && absI > def.maxSafeCurrent) ||
         ((c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
           absI > def.maxSafeCurrent &&
           absV > 3.2) ||

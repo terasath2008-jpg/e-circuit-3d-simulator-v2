@@ -1164,6 +1164,21 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'opamp': {
+      // Small triangle-marked amplifier chip with a notch and the triangle sign on top
+      group.add(makeBaseBoard(0.9, 0.08, 0.72, mats.pcbGreen));
+      const opChip = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.2, 0.46), mats.matteBlackPlastic);
+      opChip.position.y = 0.2;
+      opChip.castShadow = true;
+      const opNotch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 16), mats.ceramicWhite);
+      opNotch.position.set(-0.3, 0.31, 0);
+      const opTriangle = new THREE.Mesh(new THREE.ConeGeometry(0.14, 0.2, 3), mats.ceramicWhite);
+      opTriangle.rotation.z = -Math.PI / 2;
+      opTriangle.position.set(0.05, 0.31, 0);
+      group.add(opChip, opNotch, opTriangle);
+      break;
+    }
+
     case 'not_gate': {
       // Eight-leg DIP logic chip with a notch at one end
       group.add(makeBaseBoard(0.9, 0.08, 0.72, mats.pcbGreen));

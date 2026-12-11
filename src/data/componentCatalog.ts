@@ -692,6 +692,27 @@ export const COMPONENT_CATALOG: Record<ComponentTypeId, ComponentDefinition> = {
       symbolCode: 'LM35',
     },
   },
+  opamp: {
+    type: 'opamp',
+    name: 'Op-Amp (Operational Amplifier)',
+    category: 'passive',
+    shortDesc: 'Amplifier chip: output = gain x (IN+ minus IN-), held inside the supply rails',
+    pins: [
+      { id: 'vcc', label: 'VCC (+ supply)', polarity: '+', offset: [-0.36, 0.16, -0.3] },
+      { id: 'inp', label: 'IN+ (non-inverting)', polarity: 'IN', offset: [-0.36, 0.16, 0.3] },
+      { id: 'inn', label: 'IN- (inverting)', polarity: 'IN', offset: [-0.12, 0.16, 0.3] },
+      { id: 'out', label: 'OUT', polarity: 'OUT', offset: [0.12, 0.16, 0.3] },
+      { id: 'gnd', label: 'GND (-)', polarity: '-', offset: [0.36, 0.16, -0.3] },
+    ],
+    maxSafeVoltage: 36,
+    maxSafeCurrent: 0.02,
+    learn: {
+      functionDesc: 'With a huge gain, the op-amp makes OUT whatever it takes so that IN+ and IN- are at the same voltage, as long as OUT stays inside the supply. With no feedback, it is a comparator: OUT goes HIGH when IN+ is above IN-, and LOW when it is below.',
+      realLifeUse: 'Amplifying tiny microphone and sensor signals, buffering signals, comparing a sensor with a set level, and building filters.',
+      howToConnect: 'Supply 5V on VCC and 0V on GND. For an amplifier of 2x, feed the signal to IN+, put two equal 1k resistors (one from OUT to IN-, one from IN- to GND).',
+      symbolCode: 'OP-AMP',
+    },
+  },
   inductor: {
     type: 'inductor',
     name: 'Copper Inductor Coil',

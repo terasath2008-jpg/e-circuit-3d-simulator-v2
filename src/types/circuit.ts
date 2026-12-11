@@ -52,6 +52,7 @@ export type ComponentTypeId =
   | 'npn_transistor'
   | 'not_gate'
   | 'lm35_sensor'
+  | 'opamp'
   | 'zener_diode'
   | 'fuse'
   | 'varistor'
