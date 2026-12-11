@@ -108,6 +108,16 @@ const RGB_LED_CHANNELS = ['red', 'green', 'blue'] as const;
 
 /** A silicon diode starts to conduct at about 0.7 V from (+) to (-) and blocks in reverse */
 const DIODE_FORWARD_VOLTAGE = 0.7;
+
+/** NPN transistor: Base-Emitter turns on near 0.65V; Collector-Emitter then loses about 0.2V */
+const TRANSISTOR_BE_VOLTAGE = 0.65;
+const TRANSISTOR_SAT_VOLTAGE = 0.2;
+/** Base current above 50mA burns the base junction (add a base resistor) */
+const TRANSISTOR_MAX_BASE_CURRENT = 0.05;
+
+/** LM35: 10mV per degree Celsius, read from 0 to 150 degrees on the sensor slider */
+const LM35_VOLTS_PER_DEGREE = 0.01;
+const LM35_MAX_DEGREES = 150;
 /** A zener holds this voltage across it when reverse-biased past breakdown */
 const ZENER_VOLTAGE = 5.1;
 /** An infrared LED drops about this much when on (invisible light, same one-way rule as a LED) */
@@ -373,6 +383,38 @@ export function solveCircuit(
           }
           break;
         }
+        case 'npn_transistor': {
+          // Base-Emitter acts like a 0.65V diode; Collector-Emitter is a near-short with 0.2V lost while on
+          if (ledConductingMap.get(c.id) ?? false) {
+            stampVoltageSource(c.id, 'b', 'e', TRANSISTOR_BE_VOLTAGE, 10);
+            stampVoltageSource(c.id, 'c', 'e', TRANSISTOR_SAT_VOLTAGE, 0.5);
+          } else {
+            stampResistor(c.id, 'b', 'e', 1e7);
+            stampResistor(c.id, 'c', 'e', 1e8);
+          }
+          break;
+        }
+        case 'not_gate': {
+          // Logic chip: high-impedance input, output swings to the supply (HIGH) or 0V (LOW)
+          stampResistor(c.id, 'vcc', 'gnd', 1e7);
+          stampResistor(c.id, 'in', 'gnd', 1e9);
+          // Output is pulled up to VCC (HIGH) or down to GND (LOW) through about 50 ohms, so the load draws from the supply
+          if (ledConductingMap.get(c.id) ?? false) {
+            stampResistor(c.id, 'vcc', 'out', 50);
+          } else {
+            stampResistor(c.id, 'out', 'gnd', 50);
+          }
+          break;
+        }
+        case 'lm35_sensor': {
+          // Sensor needs its supply; the output is 10mV per degree (0 to 150 degrees)
+          stampResistor(c.id, 'vs', 'gnd', 1e7);
+          const supplyNowS = (nodeVoltages[getNet(c.id, 'vs')] ?? 0) - (nodeVoltages[getNet(c.id, 'gnd')] ?? 0);
+          const degrees = Math.min(LM35_MAX_DEGREES, Math.max(0, c.sensorValue * LM35_MAX_DEGREES));
+          const outV = masterPowerOn && supplyNowS > 2 ? degrees * LM35_VOLTS_PER_DEGREE : 0;
+          stampVoltageSource(c.id, 'out', 'gnd', outV, 0.5);
+          break;
+        }
         case 'diode': {
           // One-way valve: a fixed 0.7V drop when conducting, otherwise it blocks
           if (ledConductingMap.get(c.id) ?? false) {
@@ -589,6 +631,14 @@ export function solveCircuit(
         const vb = nodeVoltages[getNet(c.id, 'b')];
         const clampLimit = VARISTOR_CLAMP_VOLTAGE * 0.95;
         varistorModeMap.set(c.id, va - vb > clampLimit ? 'pos' : vb - va > clampLimit ? 'neg' : 'off');
+      } else if (c.type === 'npn_transistor') {
+        const vbe = nodeVoltages[getNet(c.id, 'b')] - nodeVoltages[getNet(c.id, 'e')];
+        ledConductingMap.set(c.id, vbe > TRANSISTOR_BE_VOLTAGE * 0.95);
+      } else if (c.type === 'not_gate') {
+        const supply = nodeVoltages[getNet(c.id, 'vcc')] - nodeVoltages[getNet(c.id, 'gnd')];
+        const vin = nodeVoltages[getNet(c.id, 'in')] - nodeVoltages[getNet(c.id, 'gnd')];
+        const inputHigh = supply > 1 && vin > supply * 0.5;
+        ledConductingMap.set(c.id, supply > 1 && !inputHigh);
       } else if (c.type === 'relay_module') {
         const va = nodeVoltages[getNet(c.id, 'coil_pos')];
         const vb = nodeVoltages[getNet(c.id, 'coil_neg')];
@@ -643,6 +693,7 @@ export function solveCircuit(
     let vDrop = v0 - v1;
     let current = 0;
     let rgbChannelAmps: number[] = [];
+    let transistorBaseI = 0;
 
     if (c.type === 'transformer') {
       const vp = (pinVoltages['p1'] ?? 0) - (pinVoltages['p2'] ?? 0);
@@ -668,6 +719,16 @@ export function solveCircuit(
       vDrop = chanV.reduce((best, v) => (Math.abs(v) > Math.abs(best) ? v : best), 0);
       rgbChannelAmps = RGB_LED_CHANNELS.map((ch) => Math.abs(pinCurrentIntoNet.get(pinKey(c.id, ch)) ?? 0));
       current = rgbChannelAmps.reduce((sum, i) => sum + i, 0);
+    } else if (c.type === 'npn_transistor') {
+      vDrop = (pinVoltages['c'] ?? 0) - (pinVoltages['e'] ?? 0);
+      current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'c')) ?? 0);
+      transistorBaseI = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'b')) ?? 0);
+    } else if (c.type === 'not_gate') {
+      vDrop = (pinVoltages['vcc'] ?? 0) - (pinVoltages['gnd'] ?? 0);
+      current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'out')) ?? 0);
+    } else if (c.type === 'lm35_sensor') {
+      vDrop = (pinVoltages['out'] ?? 0) - (pinVoltages['gnd'] ?? 0);
+      current = Math.abs(pinCurrentIntoNet.get(pinKey(c.id, 'out')) ?? 0);
     } else if (p0 && p1) {
       current = -(pinCurrentIntoNet.get(pinKey(c.id, p0)) ?? 0);
     }
@@ -709,8 +770,12 @@ export function solveCircuit(
     // A Picture Screen with no picture chosen draws nothing, so it is not burned by voltage alone
     const pictureIdle = isPictureScreen(c.type) && pickedPictureIndex(c.id) < 0;
     if (!isSource && !c.burned && masterPowerOn && !pictureIdle) {
-      const exceedsV = absV > def.maxSafeVoltage;
+      // The LM35 is judged on its supply pin; its OUT pin only carries a small signal
+      const burnV = c.type === 'lm35_sensor' ? Math.abs((pinVoltages['vs'] ?? 0) - (pinVoltages['gnd'] ?? 0)) : absV;
+      const exceedsV = burnV > def.maxSafeVoltage;
       const exceedsI =
+        (c.type === 'npn_transistor' && (absI > def.maxSafeCurrent || transistorBaseI > TRANSISTOR_MAX_BASE_CURRENT)) ||
+        ((c.type === 'not_gate' || c.type === 'lm35_sensor') && absI > def.maxSafeCurrent) ||
         ((c.type === 'led' || c.type === 'pixel_screen' || isPictureScreen(c.type)) &&
           absI > def.maxSafeCurrent &&
           absV > 3.2) ||
@@ -727,7 +792,10 @@ export function solveCircuit(
         } else {
           c.burnReason = exceedsI
             ? `Over-current (${(absI * 1000).toFixed(0)}mA > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor!`
-            : `Over-voltage (${absV.toFixed(1)}V > ${def.maxSafeVoltage}V max)`;
+            : `Over-voltage (${burnV.toFixed(1)}V > ${def.maxSafeVoltage}V max)`;
+          if (c.type === 'npn_transistor' && transistorBaseI > TRANSISTOR_MAX_BASE_CURRENT) {
+            c.burnReason = `Base current too high (${(transistorBaseI * 1000).toFixed(0)}mA) — add a base resistor (about 1k)!`;
+          }
           if (exceedsI && c.type === 'rgb_led') {
             c.burnReason = `Over-current (${(rgbWorstI * 1000).toFixed(0)}mA on one colour > ${(def.maxSafeCurrent * 1000).toFixed(0)}mA) — add a resistor on that colour leg!`;
           }
@@ -744,7 +812,7 @@ export function solveCircuit(
       masterPowerOn &&
       (c.type === 'rgb_led'
         ? rgbAnyOn && absI > 0.001
-        : c.type === 'led' || c.type === 'ir_led' || c.type === 'diode' || c.type === 'pixel_screen' || isPictureScreen(c.type)
+        : c.type === 'led' || c.type === 'ir_led' || c.type === 'diode' || c.type === 'npn_transistor' || c.type === 'not_gate' || c.type === 'pixel_screen' || isPictureScreen(c.type)
         ? (ledConductingMap.get(c.id) ?? false) && absI > 0.001
         : isSource
           ? absI > 0.001

@@ -695,3 +695,140 @@ test('RGB LED burns when 9V is put on a colour leg in reverse', () => {
   solveCircuit(comps, flipped, true);
   assert.equal(rgb.burned, true);
 });
+
+// ---- Group 2 parts: NPN transistor, NOT logic chip, LM35 temperature sensor ----
+
+function g2Wire(id: string, fromCompId: string, fromPinId: string, toCompId: string, toPinId: string): WireInstance {
+  return { id, fromCompId, fromPinId, toCompId, toPinId, color: 'red' };
+}
+
+/** 9V load (330 ohm) on the collector; base from a 5V driver through a 1k base resistor (or left open) */
+function npnSwitchLoop(baseDriven: boolean, baseVolts = 5, baseResistor = 1000) {
+  const bat = createComponentInstance('battery_aa', 'bat', 0, 0);
+  bat.voltage = 9;
+  const drv = createComponentInstance('battery_aa', 'drv', 0, 3);
+  drv.voltage = baseVolts;
+  const load = createComponentInstance('resistor', 'load', 2, 0);
+  load.resistance = 330;
+  const rb = createComponentInstance('resistor', 'rb', 2, 3);
+  rb.resistance = baseResistor;
+  const q = createComponentInstance('npn_transistor', 'q1', 4, 0);
+  const wires: WireInstance[] = [
+    g2Wire('t1', 'bat', 'pos', 'load', 'a'),
+    g2Wire('t2', 'load', 'b', 'q1', 'c'),
+    g2Wire('t3', 'q1', 'e', 'bat', 'neg'),
+    g2Wire('t4', 'q1', 'e', 'drv', 'neg'),
+  ];
+  if (baseDriven) {
+    wires.push(g2Wire('t5', 'drv', 'pos', 'rb', 'a'), g2Wire('t6', 'rb', 'b', 'q1', 'b'));
+  }
+  return { comps: [bat, drv, load, rb, q], wires, q };
+}
+
+test('NPN transistor with a base resistor switches the 9V load on and does not burn', () => {
+  const { comps, wires, q } = npnSwitchLoop(true);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(q.burned, false);
+  const out = sim.components['q1'];
+  assert.equal(out.active, true);
+  // Collector current about (9 - 0.2) / 330 = 27 mA, and the load sees the same current
+  assert.ok(out.current > 0.02 && out.current < 0.03, `collector current ${out.current}`);
+  assert.ok(out.voltageDrop > 0.1 && out.voltageDrop < 0.4, `collector-emitter drop ${out.voltageDrop}`);
+});
+
+test('NPN transistor with an open base lets no current through the load', () => {
+  const { comps, wires, q } = npnSwitchLoop(false);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(q.burned, false);
+  assert.equal(sim.components['q1'].active, false);
+  assert.ok(sim.components['q1'].current < 0.001, `leak ${sim.components['q1'].current}`);
+});
+
+test('NPN transistor burns when 9V goes straight onto its base with no base resistor', () => {
+  const { comps, wires, q } = npnSwitchLoop(true, 9, 0);
+  solveCircuit(comps, wires, true);
+  assert.equal(q.burned, true);
+  assert.match(q.burnReason ?? '', /Base current/);
+});
+
+/** NOT chip: VCC and GND on the supply, IN from a driver (or floating), OUT to an LED with a resistor */
+function notGateLoop(supplyVolts: number, inputHigh: boolean | 'float') {
+  const bat = createComponentInstance('battery_aa', 'bat', 0, 0);
+  bat.voltage = supplyVolts;
+  const gate = createComponentInstance('not_gate', 'ng1', 3, 0);
+  const led = createComponentInstance('led', 'led1', 6, 0);
+  led.color = 'red';
+  const rled = createComponentInstance('resistor', 'rled', 5, 0);
+  rled.resistance = 330;
+  const wires: WireInstance[] = [
+    g2Wire('n1', 'bat', 'pos', 'ng1', 'vcc'),
+    g2Wire('n2', 'bat', 'neg', 'ng1', 'gnd'),
+    g2Wire('n3', 'ng1', 'out', 'rled', 'a'),
+    g2Wire('n4', 'rled', 'b', 'led1', 'pos'),
+    g2Wire('n5', 'led1', 'neg', 'bat', 'neg'),
+  ];
+  const comps = [bat, gate, led, rled];
+  if (inputHigh !== 'float') {
+    const drv = createComponentInstance('battery_aa', 'drv', 0, 3);
+    drv.voltage = inputHigh ? supplyVolts : 0;
+    comps.push(drv);
+    wires.push(g2Wire('n6', 'drv', 'pos', 'ng1', 'in'), g2Wire('n7', 'drv', 'neg', 'bat', 'neg'));
+  }
+  return { comps, wires, gate };
+}
+
+test('NOT chip gives a HIGH output (LED on) when its input is low', () => {
+  const { comps, wires, gate } = notGateLoop(5, false);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(gate.burned, false);
+  assert.equal(sim.components['led1'].active, true);
+  // The LED current must come from the supply battery
+  assert.ok(Math.abs(sim.components['bat'].current) > 0.005, `supply current ${sim.components['bat'].current}`);
+});
+
+test('NOT chip gives a LOW output (LED off) when its input is high', () => {
+  const { comps, wires, gate } = notGateLoop(5, true);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(gate.burned, false);
+  assert.equal(sim.components['led1'].active, false);
+});
+
+test('NOT chip burns when its supply goes above 6V', () => {
+  const { comps, wires, gate } = notGateLoop(9, 'float');
+  solveCircuit(comps, wires, true);
+  assert.equal(gate.burned, true);
+  assert.match(gate.burnReason ?? '', /Over-voltage/);
+});
+
+/** LM35 on a supply, OUT read with no load */
+function lm35Loop(supplyVolts: number, sensorValue: number) {
+  const bat = createComponentInstance('battery_aa', 'bat', 0, 0);
+  bat.voltage = supplyVolts;
+  const lm = createComponentInstance('lm35_sensor', 'lm1', 3, 0);
+  lm.sensorValue = sensorValue;
+  const wires: WireInstance[] = [
+    g2Wire('l1', 'bat', 'pos', 'lm1', 'vs'),
+    g2Wire('l2', 'bat', 'neg', 'lm1', 'gnd'),
+  ];
+  return { comps: [bat, lm], wires, lm };
+}
+
+test('LM35 gives 10mV per degree: 50% slider is 75 degrees, about 0.75V out', () => {
+  const { comps, wires, lm } = lm35Loop(5, 0.5);
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(lm.burned, false);
+  const out = sim.components['lm1'];
+  assert.ok(Math.abs(out.voltageDrop - 0.75) < 0.02, `LM35 out ${out.voltageDrop}`);
+});
+
+test('LM35 at full slider (150 degrees) gives about 1.5V out', () => {
+  const { comps, wires } = lm35Loop(5, 1);
+  const sim = solveCircuit(comps, wires, true);
+  assert.ok(Math.abs(sim.components['lm1'].voltageDrop - 1.5) < 0.02);
+});
+
+test('LM35 burns when its supply goes above 35V', () => {
+  const { comps, wires, lm } = lm35Loop(40, 0.5);
+  solveCircuit(comps, wires, true);
+  assert.equal(lm.burned, true);
+});

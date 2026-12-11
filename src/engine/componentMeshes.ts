@@ -1152,6 +1152,43 @@ export function buildComponentVisual(
       break;
     }
 
+    case 'npn_transistor': {
+      // Small black TO-92 package with three legs
+      group.add(makeBaseBoard(0.9, 0.08, 0.66, mats.matteBlackPlastic));
+      const bodyT = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.36, 20), mats.matteBlackPlastic);
+      bodyT.position.y = 0.3;
+      bodyT.castShadow = true;
+      const flat = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.36, 0.08), mats.matteBlackPlastic);
+      flat.position.set(0, 0.3, 0.14);
+      group.add(bodyT, flat);
+      break;
+    }
+
+    case 'not_gate': {
+      // Eight-leg DIP logic chip with a notch at one end
+      group.add(makeBaseBoard(0.9, 0.08, 0.72, mats.pcbGreen));
+      const chip = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.2, 0.5), mats.matteBlackPlastic);
+      chip.position.y = 0.2;
+      chip.castShadow = true;
+      const notch = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 16), mats.ceramicWhite);
+      notch.position.set(-0.3, 0.31, 0);
+      group.add(chip, notch);
+      break;
+    }
+
+    case 'lm35_sensor': {
+      // TO-92 style sensor with a flat face and the label area
+      group.add(makeBaseBoard(0.8, 0.08, 0.6, mats.matteBlackPlastic));
+      const bodyS = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.36, 20, 1, false, 0, Math.PI), mats.matteBlackPlastic);
+      bodyS.rotation.z = Math.PI / 2;
+      bodyS.position.y = 0.3;
+      bodyS.castShadow = true;
+      const label = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.12, 0.02), mats.ceramicWhite);
+      label.position.set(0, 0.3, 0.2);
+      group.add(bodyS, label);
+      break;
+    }
+
     case 'inductor': {
       group.add(makeBaseBoard(1.2, 0.08, 0.72, mats.matteBlackPlastic));
       const core = new THREE.Mesh(new THREE.TorusGeometry(0.24, 0.08, 12, 24), mats.darkCastIron);

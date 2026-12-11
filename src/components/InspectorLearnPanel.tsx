@@ -194,18 +194,21 @@ export const InspectorLearnPanel: React.FC<InspectorLearnPanelProps> = ({
           component.type === 'ldr_sensor' ||
           component.type === 'photodiode' ||
           component.type === 'thermistor' ||
+          component.type === 'lm35_sensor' ||
           component.type === 'pir_sensor') && (
           <div className="space-y-1">
             <div className="flex justify-between text-xs">
               <span className="text-slate-300">
-                {component.type === 'thermistor'
+                {component.type === 'thermistor' || component.type === 'lm35_sensor'
                   ? 'Temperature'
                   : component.type === 'pir_sensor'
                     ? 'Motion Trigger'
                     : 'Light Intensity'}
               </span>
               <span className="font-mono-tech text-emerald-300">
-                {Math.round(component.sensorValue * 100)}%
+                {component.type === 'lm35_sensor'
+                  ? `${Math.round(component.sensorValue * 150)} °C`
+                  : `${Math.round(component.sensorValue * 100)}%`}
               </span>
             </div>
             <input
