@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  Bot,
   Camera,
   CheckCircle2,
   ChevronDown,
@@ -26,7 +25,6 @@ import {
 import { soundEngine } from './audio/soundEngine';
 import { ChallengeModal } from './components/ChallengeModal';
 import { InspectorLearnPanel } from './components/InspectorLearnPanel';
-import { LabAssistantDrawer } from './components/LabAssistantDrawer';
 import { SaveLoadModal, type SaveLoadTab } from './components/SaveLoadModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { ToolboxPanel } from './components/ToolboxPanel';
@@ -144,7 +142,6 @@ export default function App() {
   const [hudCollapsed, setHudCollapsed] = useState(false);
   const [wiresHidden, setWiresHidden] = useState(false);
   const [showLearnCard, setShowLearnCard] = useState(false);
-  const [aiOpen, setAiOpen] = useState(false);
   const [muted, setMuted] = useState(false);
   const [hoveredPin, setHoveredPin] = useState<{
     label: string;
@@ -786,26 +783,6 @@ export default function App() {
     storageModalTab,
   ]);
 
-  // Live Circuit Summary string for AI Lab Engineer
-  const circuitSummary = useMemo(() => {
-    const compLines = components.map((c) => {
-      const out = simResult.components[c.id];
-      const def = COMPONENT_CATALOG[c.type];
-      return `- ${def.name} [${c.id}]: V=${(out?.voltageDrop ?? 0).toFixed(2)}V, I=${(out?.current ?? 0).toFixed(3)}A, active=${Boolean(out?.active)}, burned=${c.burned}${c.switchOn ? ', switchOn=true' : ''}${c.dpdtState ? ', dpdtRev=true' : ''}`;
-    });
-    const wireLines = wires.map(
-      (w) => `- Wire ${w.id} (${w.color}): ${w.fromCompId}.${w.fromPinId} -> ${w.toCompId}.${w.toPinId}${simResult.wires[w.id]?.isShorted ? ' [SHORTED!]' : ''}`
-    );
-    return [
-      `Mode: ${gameMode}${gameMode === 'challenge' ? ` (Challenge #${activeChallenge.id}: ${activeChallenge.title} — ${activeChallenge.goalSummary})` : ''}`,
-      `Master Power: ${masterPowerOn ? 'ON' : 'OFF'} | Short Circuit: ${simResult.shortCircuit ? 'YES' : 'NO'} | Over-Voltage Alert: ${simResult.overVoltageAlert ?? 'None'}`,
-      `Components (${components.length}):`,
-      ...compLines,
-      `Wires (${wires.length}):`,
-      ...wireLines,
-    ].join('\n');
-  }, [components, wires, simResult, gameMode, activeChallenge, masterPowerOn]);
-
   const selectedComponent = useMemo(
     () => components.find((c) => c.id === selectedId) ?? null,
     [components, selectedId]
@@ -1084,21 +1061,6 @@ export default function App() {
 
               <button
                 type="button"
-                onClick={() => setAiOpen((v) => !v)}
-                aria-label="Toggle AI Lab Engineer"
-                title="AI Lab Engineer Assistant"
-                className={`flex items-center gap-1 px-2 py-1.5 rounded-lg text-xs font-medium border cursor-pointer shrink-0 whitespace-nowrap ${
-                  aiOpen
-                    ? 'bg-sky-500 text-slate-950 border-sky-300'
-                    : 'bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border-sky-500/40'
-                }`}
-              >
-                <Bot className="w-3.5 h-3.5" />
-                <span className="hidden xl:inline">AI Help</span>
-              </button>
-
-              <button
-                type="button"
                 onClick={() => {
                   const next = !muted;
                   setMuted(next);
@@ -1227,13 +1189,6 @@ export default function App() {
                   onRotate={handleRotateComponent}
                   onDelete={handleDeleteComponent}
                   onClose={() => setSelectedId(null)}
-                />
-              )}
-              {aiOpen && (
-                <LabAssistantDrawer
-                  isOpen={aiOpen}
-                  onClose={() => setAiOpen(false)}
-                  circuitSummary={circuitSummary}
                 />
               )}
             </div>
