@@ -14,6 +14,8 @@ import {
 } from './componentMeshes';
 import { LabParticleSystem } from './particleSystem';
 import { createEsdMatTexture } from './proceduralTextures';
+// Inlined as a data URL so the wood also loads when the offline page is opened from a file
+import woodTextureUrl from '../assets/images/workbench_wood_1796887176946.jpg?inline';
 import type {
   CircuitSimulationResult,
   ComponentInstance,
@@ -262,7 +264,7 @@ export class WorkbenchEngine {
   private buildLabEnvironment(maxAniso: number) {
     // 1. Massive Oak/Walnut Workbench Table (42 x 28 meters virtual lab scale)
     const loader = new THREE.TextureLoader();
-    const woodTex = loader.load('/src/assets/images/workbench_wood_1796887176946.jpg');
+    const woodTex = loader.load(woodTextureUrl);
     woodTex.colorSpace = THREE.SRGBColorSpace;
     woodTex.wrapS = THREE.RepeatWrapping;
     woodTex.wrapT = THREE.RepeatWrapping;
