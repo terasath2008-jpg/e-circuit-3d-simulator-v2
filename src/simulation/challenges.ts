@@ -1,5 +1,6 @@
 import { COMPONENT_CATALOG } from '../data/componentCatalog';
 import { solveCircuit } from './circuitSolver';
+import { GENERATED_PRESETS } from './generatedPresets';
 import type {
   ChallengeCheckResult,
   ChallengeDefinition,
@@ -971,7 +972,7 @@ export const DEMO_SHOWCASE_CIRCUIT: CircuitPreset = {
   ],
 };
 
-export const CIRCUIT_PRESETS: CircuitPreset[] = [
+const HAND_MADE_PRESETS: CircuitPreset[] = [
   DEMO_SHOWCASE_CIRCUIT,
   {
     id: 'dpdt_reverser',
@@ -2367,3 +2368,6 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = [
     ],
   },
 ];
+
+/** Hand-made presets first, then the generated easy-to-extreme set */
+export const CIRCUIT_PRESETS: CircuitPreset[] = [...HAND_MADE_PRESETS, ...GENERATED_PRESETS];
