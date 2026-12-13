@@ -12,6 +12,8 @@
   #root {
     width: 100%;
     height: 100%;
+    /* Dynamic viewport height: the visible phone screen, even when the browser bar hides or shows. */
+    height: 100dvh;
     margin: 0;
     padding: 0;
     overflow: hidden;
@@ -19,6 +21,19 @@
     background-color: #070b14;
     color: #e2e8f0;
   }
+}
+
+/* The 3D canvas fills its box exactly: no gap below it and no stretching from CSS. */
+[data-testid="workbench-canvas"] {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+[data-testid="workbench-canvas"] > canvas {
+  display: block;
+  width: 100% !important;
+  height: 100% !important;
 }
 
 .font-display {

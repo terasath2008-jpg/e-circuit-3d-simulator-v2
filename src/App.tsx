@@ -1,8 +1,10 @@
 import appLogoUrl from './assets/images/e-circuit-logo-256.jpg?inline';
+import { requestLandscapeLock, usePortraitTouchScreen } from './utils/landscape';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
+  Smartphone,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -102,6 +104,14 @@ function isTextEntryTarget(target: EventTarget | null): boolean {
 export default function App() {
   const canvasMountRef = useRef<HTMLDivElement>(null);
   const engineRef = useRef<WorkbenchEngine | null>(null);
+  const portraitTouchScreen = usePortraitTouchScreen();
+
+  // First tap on a phone asks for landscape (ignored if the browser refuses).
+  useEffect(() => {
+    const onFirstTap = () => requestLandscapeLock();
+    window.addEventListener('pointerdown', onFirstTap, { once: true, capture: true });
+    return () => window.removeEventListener('pointerdown', onFirstTap, { capture: true });
+  }, []);
 
   // Loading splash on first load (skip immediately on ?autostart=1)
   const [booting, setBooting] = useState(() => {
@@ -812,7 +822,7 @@ export default function App() {
 
   return (
     <div
-      className="relative w-screen h-screen overflow-hidden bg-[#070b14]"
+      className="relative w-full h-dvh overflow-hidden bg-[#070b14]"
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
         e.preventDefault();
@@ -835,6 +845,21 @@ export default function App() {
         }
       }}
     >
+      {/* Phones held in portrait: a rotate prompt covers the game until the phone is turned sideways */}
+      {portraitTouchScreen && (
+        <div
+          role="dialog"
+          aria-label="Rotate your phone"
+          className="fixed inset-0 z-[100] flex flex-col items-center justify-center gap-4 p-6 text-center bg-[#070b14] pointer-events-auto"
+        >
+          <Smartphone className="w-14 h-14 text-sky-400 -rotate-90" />
+          <div className="font-display text-xl font-bold tracking-wide text-white">Rotate your phone</div>
+          <div className="text-sm text-slate-300 max-w-xs">
+            E-Circuit plays in landscape. Turn your phone sideways to continue.
+          </div>
+        </div>
+      )}
+
       {/* Isolated 3D WebGL Canvas Container */}
       <div
         ref={canvasMountRef}

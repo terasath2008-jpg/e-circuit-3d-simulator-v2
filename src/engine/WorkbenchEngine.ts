@@ -168,10 +168,7 @@ export class WorkbenchEngine {
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.22;
     // Phones have very dense screens; a lower cap keeps them smooth with little visible change.
-    const isTouchOnly = window.matchMedia('(pointer: coarse)').matches;
-    this.renderer.setPixelRatio(
-      this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, isTouchOnly ? 1.5 : 2)
-    );
+    this.renderer.setPixelRatio(this.pickPixelRatio());
     this.renderer.setSize(width, height);
     this.renderer.shadowMap.enabled = !this.isSoftwareGl;
     this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -226,6 +223,10 @@ export class WorkbenchEngine {
 
     this.resizeObserver = new ResizeObserver(() => this.handleResize());
     this.resizeObserver.observe(container);
+    // Phones change the visible size on rotate and when the browser bar hides; the window event
+    // covers those cases even if the container size event is late.
+    window.addEventListener('resize', this.handleWindowResize);
+    window.addEventListener('orientationchange', this.handleWindowResize);
 
     if (!this.isSoftwareGl) {
       this.renderer.compile(this.scene, this.camera);
@@ -810,12 +811,24 @@ export class WorkbenchEngine {
     });
   }
 
+  private handleWindowResize = () => this.handleResize();
+
+  // Sharpness cap: phones and laptops use the device pixel ratio, capped so phones stay smooth.
+  // Software rendering always uses 1.
+  private pickPixelRatio(): number {
+    if (this.isSoftwareGl) return 1;
+    const isTouchOnly = window.matchMedia('(pointer: coarse)').matches;
+    const dpr = window.devicePixelRatio || 1;
+    return Math.min(dpr, isTouchOnly ? 1.5 : 2);
+  }
+
   private handleResize() {
     if (this.disposed) return;
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.renderer.setPixelRatio(this.pickPixelRatio());
     this.renderer.setSize(width, height);
     if (this.composer) this.composer.setSize(width, height);
     if (this.bloomPass) this.bloomPass.resolution.set(width, height);
@@ -992,6 +1005,8 @@ export class WorkbenchEngine {
     cancelAnimationFrame(this.frameId);
     clearTimeout(this.frameId);
     this.resizeObserver.disconnect();
+    window.removeEventListener('resize', this.handleWindowResize);
+    window.removeEventListener('orientationchange', this.handleWindowResize);
     this.controls.dispose();
     for (const vis of this.compVisuals.values()) vis.dispose();
     for (const rec of this.wireVisuals.values()) {
