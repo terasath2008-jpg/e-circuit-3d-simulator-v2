@@ -21,16 +21,20 @@ import {
   VolumeX,
   Wrench,
   Zap,
+  BookOpen,
 } from 'lucide-react';
 import { soundEngine } from './audio/soundEngine';
 import { ChallengeModal } from './components/ChallengeModal';
+import { CourseModal } from './components/CourseModal';
+import { COURSE_LESSONS, type CourseLesson } from './simulation/courseLessons';
+import { loadCourseDone, loadCourseEnabled, saveCourseDone, saveCourseEnabled } from './utils/courseStorage';
 import { InspectorLearnPanel } from './components/InspectorLearnPanel';
 import { SaveLoadModal, type SaveLoadTab } from './components/SaveLoadModal';
 import { TitleOverlay } from './components/TitleOverlay';
 import { ToolboxPanel } from './components/ToolboxPanel';
 import { COMPONENT_CATALOG, createComponentInstance } from './data/componentCatalog';
 import { WorkbenchEngine } from './engine/WorkbenchEngine';
-import { CHALLENGES, DEMO_SHOWCASE_CIRCUIT, type CircuitPreset } from './simulation/challenges';
+import { CHALLENGES, CIRCUIT_PRESETS, DEMO_SHOWCASE_CIRCUIT, type CircuitPreset } from './simulation/challenges';
 import { solveCircuit } from './simulation/circuitSolver';
 import {
   calculateEngineerRank,
@@ -168,7 +172,11 @@ export default function App() {
     }
   });
   const [openedPresetIds, setOpenedPresetIds] = useState<string[]>(() => loadOpenedPresets(localStorage));
-  const [modalKind, setModalKind] = useState<'challenges' | null>(null);
+  const [modalKind, setModalKind] = useState<'challenges' | 'course' | null>(null);
+  const [courseEnabled, setCourseEnabled] = useState<boolean>(() => loadCourseEnabled(localStorage));
+  const [courseDone, setCourseDone] = useState<number[]>(() =>
+    loadCourseDone(localStorage, COURSE_LESSONS.length),
+  );
   const [storageModalTab, setStorageModalTab] = useState<SaveLoadTab | null>(null);
   const [checkFeedback, setCheckFeedback] = useState<ChallengeCheckResult | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(
@@ -982,6 +990,17 @@ export default function App() {
                 <span className="hidden sm:inline">Check Circuit</span>
               </button>
 
+              <button
+                type="button"
+                onClick={() => setModalKind('course')}
+                className="flex items-center gap-1 px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs border border-slate-700 cursor-pointer shrink-0 whitespace-nowrap"
+                title="Optional 100-lesson course"
+                aria-label="Optional course"
+              >
+                <BookOpen className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">Course</span>
+              </button>
+
               {gameMode === 'challenge' && (
                 <button
                   type="button"
@@ -1262,6 +1281,42 @@ export default function App() {
           setWires([]);
           setCheckFeedback(null);
           setToastMessage(`Challenge #${ch.id}: ${ch.goalSummary}`);
+        }}
+        onClose={() => setModalKind(null)}
+      />
+
+      {/* Optional 100-lesson course (opt-in, progress saved in this browser) */}
+      <CourseModal
+        isOpen={modalKind === 'course'}
+        enabled={courseEnabled}
+        doneLessons={courseDone}
+        onToggleEnabled={(enabled) => {
+          setCourseEnabled(enabled);
+          try {
+            saveCourseEnabled(localStorage, enabled);
+          } catch {
+            noteStorageProblem();
+          }
+        }}
+        onOpenLesson={(lesson: CourseLesson) => {
+          const preset = CIRCUIT_PRESETS.find((p) => p.id === lesson.presetId);
+          if (!preset) return;
+          handleLoadPreset(preset);
+          setModalKind(null);
+          setToastMessage(`Lesson ${lesson.number}: ${lesson.title}. ${lesson.tryThis}`);
+        }}
+        onToggleDone={(lessonNumber, done) => {
+          setCourseDone((prev) => {
+            const next = done
+              ? Array.from(new Set([...prev, lessonNumber])).sort((a, b) => a - b)
+              : prev.filter((n) => n !== lessonNumber);
+            try {
+              saveCourseDone(localStorage, next);
+            } catch {
+              noteStorageProblem();
+            }
+            return next;
+          });
         }}
         onClose={() => setModalKind(null)}
       />
