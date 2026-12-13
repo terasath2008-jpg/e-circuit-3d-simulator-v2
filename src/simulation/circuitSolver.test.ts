@@ -964,3 +964,23 @@ test('Seven-segment display bar with 5V straight on and no resistor burns', () =
   solveCircuit([bat, seg], wires, true);
   assert.equal(seg.burned, true);
 });
+
+test('Small Computer preset shows the picture of each menu button and stays dark when all are off', () => {
+  const preset = CIRCUIT_PRESETS.find((p) => p.id === 'small_computer')!;
+  const menuIds = ['SC_M1', 'SC_M2', 'SC_M3', 'SC_M4'];
+  const freshComps = (onId?: string) =>
+    preset.components.map((c) => ({ ...c, switchOn: c.id === onId ? true : c.switchOn }));
+
+  const dark = solveCircuit(freshComps(), preset.wires, true);
+  assert.equal(dark.components['SC_MON'].pictureShown, -1);
+  assert.equal(dark.overVoltageAlert, null);
+
+  menuIds.forEach((id, i) => {
+    const comps = freshComps(id);
+    const sim = solveCircuit(comps, preset.wires, true);
+    assert.equal(sim.components['SC_MON'].pictureShown, i, `${id} should show picture ${i}`);
+    assert.equal(sim.components['SC_MON'].active, true);
+    assert.equal(comps.some((c) => c.burned), false);
+    assert.equal(sim.shortCircuit, false);
+  });
+});
