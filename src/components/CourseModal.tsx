@@ -2,6 +2,7 @@ import React from 'react';
 import { BookOpen, CheckCircle2, X } from 'lucide-react';
 import { COURSE_LESSONS, type CourseLesson } from '../simulation/courseLessons';
 import { nextCourseLesson } from '../utils/courseStorage';
+import { NarrationButton } from './NarrationButton';
 
 interface CourseModalProps {
   isOpen: boolean;
@@ -110,6 +111,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
                     >
                       Open on workbench
                     </button>
+                    <NarrationButton lessonNumber={lesson.number} />
                     <label className="flex items-center gap-1 text-[11px] text-slate-300 cursor-pointer">
                       <input
                         type="checkbox"
