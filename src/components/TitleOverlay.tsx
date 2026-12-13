@@ -1,6 +1,7 @@
 import React from 'react';
 import { BookOpen, Cpu, Trophy, Zap } from 'lucide-react';
 import type { GameMode } from '../types/circuit';
+import logoUrl from '../assets/images/e-circuit-logo-256.jpg?inline';
 
 interface TitleOverlayProps {
   onStart: (mode: GameMode) => void;
@@ -33,7 +34,7 @@ export const TitleOverlay: React.FC<TitleOverlayProps> = ({
       {/* Top Left Brand Mark */}
       <div className="relative z-10 flex items-center gap-3 pointer-events-auto">
         <div className="flex items-center gap-2 text-xs font-mono-tech uppercase tracking-[0.22em] text-sky-400">
-          <span className="inline-block w-2 h-2 rounded-full bg-sky-400" />
+          <img src={logoUrl} alt="" aria-hidden="true" className="w-8 h-8 rounded-full shadow-[0_0_18px_rgba(56,189,248,0.35)]" />
           3D ELECTRICAL SANDBOX
         </div>
       </div>

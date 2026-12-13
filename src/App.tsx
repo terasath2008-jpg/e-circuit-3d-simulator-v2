@@ -1,3 +1,4 @@
+import appLogoUrl from './assets/images/e-circuit-logo-256.jpg?inline';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
@@ -844,10 +845,7 @@ export default function App() {
       {/* Initial Loading Splash */}
       {booting && (
         <div className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-[#070b14]">
-          <svg viewBox="0 0 120 120" className="w-20 h-20 mb-3">
-            <circle cx="60" cy="60" r="46" fill="none" stroke="#0284c7" strokeWidth="3" strokeDasharray="18 8" />
-            <polygon points="65,24 42,64 58,64 51,96 78,54 62,54" fill="#f59e0b" />
-          </svg>
+          <img src={appLogoUrl} alt="" aria-hidden="true" className="w-20 h-20 rounded-full mb-3" />
           <div className="font-display text-2xl font-bold tracking-[0.25em] text-white">E-CIRCUIT</div>
           <div className="text-xs font-mono-tech text-sky-400 mt-1">Initializing 3D Physics Lab...</div>
         </div>
@@ -873,10 +871,7 @@ export default function App() {
             {/* Left: Brand + Mode */}
             <div className="flex items-center gap-2 shrink-0">
               <div className="flex items-center gap-1.5">
-                <svg viewBox="0 0 32 32" className="w-5 h-5 shrink-0" aria-hidden="true">
-                  <rect x="2" y="2" width="28" height="28" rx="6" fill="#0f172a" stroke="#38bdf8" strokeWidth="2" />
-                  <polygon points="18,5 10,17 16,17 13,27 23,14 17,14" fill="#f59e0b" />
-                </svg>
+                <img src={appLogoUrl} alt="" aria-hidden="true" className="w-5 h-5 rounded-full shrink-0" />
                 <span className="font-display font-bold text-sm tracking-wider text-white">
                   E-CIRCUIT
                 </span>

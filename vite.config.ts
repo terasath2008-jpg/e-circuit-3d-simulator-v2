@@ -6,6 +6,8 @@ import {defineConfig} from 'vite';
 
 export default defineConfig(() => {
   return {
+    // Relative asset paths, so the build works from any sub-folder (GitHub Pages project path) and offline.
+    base: './',
     plugins: [
       react(),
       tailwindcss(),
