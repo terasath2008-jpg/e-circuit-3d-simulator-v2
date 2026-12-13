@@ -137,6 +137,9 @@ const PIXEL_SCREEN_FORWARD_VOLTAGE = 3.0;
 /** A Picture Screen shows picture N once its Pick N pin reaches this much voltage (against its -) */
 const PICTURE_PICK_VOLTAGE = 2.5;
 const PICTURE_PICK_PINS = ['pick1', 'pick2', 'pick3', 'pick4'] as const;
+/** The Monitor 16:9 also has a Text pin: when it gets power (and no picture pin does), the screen shows its text */
+const MONITOR_PICK_PINS = [...PICTURE_PICK_PINS, 'pick5'] as const;
+const TEXT_PICK_INDEX = 4;
 /** Each Pick pin is pulled down to the screen's (-) so an open switch reads as 0 V */
 const PICTURE_PICK_PULLDOWN = 1e4;
 /** The Monitor 16:9 follows exactly the same Pick rule as the Picture Screen */
@@ -219,11 +222,15 @@ export function solveCircuit(
   let nodeVoltages = new Array<number>(numNets).fill(0);
   let lastBranches: BranchStamp[] = [];
 
-  /** Lowest-numbered Pick pin of a Picture Screen that has enough voltage, or -1 when none does */
-  const pickedPictureIndex = (compId: string): number => {
+  const pickPinsFor = (type: string): readonly string[] =>
+    type === 'monitor_16_9' ? MONITOR_PICK_PINS : PICTURE_PICK_PINS;
+
+  /** Lowest-numbered Pick pin that has enough voltage (4 is the Text pin of a Monitor), or -1 when none does */
+  const pickedPictureIndex = (compId: string, type: string): number => {
     const vNeg = nodeVoltages[getNet(compId, 'neg')] ?? 0;
-    for (let i = 0; i < PICTURE_PICK_PINS.length; i++) {
-      const vPick = nodeVoltages[getNet(compId, PICTURE_PICK_PINS[i])] ?? 0;
+    const pins = pickPinsFor(type);
+    for (let i = 0; i < pins.length; i++) {
+      const vPick = nodeVoltages[getNet(compId, pins[i])] ?? 0;
       if (vPick - vNeg >= PICTURE_PICK_VOLTAGE) return i;
     }
     return -1;
@@ -486,7 +493,7 @@ export function solveCircuit(
         case 'monitor_16_9': {
           if (isPictureScreen(c.type)) {
             // Stamped straight into the matrix (no branch entry), so pin currents stay unchanged
-            for (const pin of PICTURE_PICK_PINS) {
+            for (const pin of pickPinsFor(c.type)) {
               const a = getNet(c.id, pin);
               const b = getNet(c.id, 'neg');
               if (a !== b) {
@@ -648,7 +655,7 @@ export function solveCircuit(
             : c.type === 'ir_led'
               ? IR_LED_FORWARD_VOLTAGE
               : PIXEL_SCREEN_FORWARD_VOLTAGE;
-        const pictureChosen = !isPictureScreen(c.type) || pickedPictureIndex(c.id) >= 0;
+        const pictureChosen = !isPictureScreen(c.type) || pickedPictureIndex(c.id, c.type) >= 0;
         ledConductingMap.set(c.id, va - vb > vf * 0.95 && pictureChosen);
       } else if (c.type === 'rgb_led') {
         const vCommon = nodeVoltages[getNet(c.id, 'common')];
@@ -848,7 +855,7 @@ export function solveCircuit(
     let newlyBurned = false;
     let overVoltage = false;
     // A Picture Screen with no picture chosen draws nothing, so it is not burned by voltage alone
-    const pictureIdle = isPictureScreen(c.type) && pickedPictureIndex(c.id) < 0;
+    const pictureIdle = isPictureScreen(c.type) && pickedPictureIndex(c.id, c.type) < 0;
     if (!isSource && !c.burned && masterPowerOn && !pictureIdle) {
       // The LM35 is judged on its supply pin; its OUT pin only carries a small signal
       const burnV = c.type === 'lm35_sensor' ? Math.abs((pinVoltages['vs'] ?? 0) - (pinVoltages['gnd'] ?? 0)) : absV;
@@ -938,7 +945,7 @@ export function solveCircuit(
         ? Math.min(4800, absV * 140)
         : 0;
 
-    const pictureShown = isPictureScreen(c.type) && active ? pickedPictureIndex(c.id) : -1;
+    const pictureShown = isPictureScreen(c.type) && active ? pickedPictureIndex(c.id, c.type) : -1;
 
     compOutputs[c.id] = {
       id: c.id,

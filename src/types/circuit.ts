@@ -117,6 +117,8 @@ export interface ComponentInstance {
   z: number;
   /** Rotation in radians around Y (0, PI/2, PI, 3*PI/2) */
   rotationY: number;
+  /** Text shown on a Monitor 16:9 when its Text pin is powered */
+  screenText?: string;
   /** Electrical adjustable properties */
   voltage: number;
   resistance: number;
@@ -162,7 +164,7 @@ export interface ComponentSimOutput {
   overVoltage: boolean;
   isAC: boolean;
   pinVoltages: Record<string, number>;
-  /** Picture Screen only: index 0-3 of the picture on show, -1 when dark */
+  /** Picture Screen only: index 0-3 of the picture on show, 4 for the Monitor text, -1 when dark */
   pictureShown?: number;
 }
 

@@ -218,18 +218,31 @@ interface MonitorScreen {
   canvas: HTMLCanvasElement;
   tex: THREE.CanvasTexture;
   mat: THREE.MeshStandardMaterial;
-  /** Picture currently painted on the glass, -1 when dark */
+  /** Picture currently painted on the glass, -1 when dark, 4 for the text message */
   shown: number;
+  /** Text currently painted on the glass when shown is 4 */
+  text: string;
 }
 
 const MONITOR_PICTURE_COLORS = ['#ff3b5c', '#ffd21f', '#3ddc84', '#4fc3ff'];
+/** Value of pictureShown when the Monitor shows its text message (its Text pin) */
+const MONITOR_TEXT_INDEX = 4;
 
-/** Paints the chosen picture large on the monitor glass (a centred square on a dark screen) */
-function drawMonitorPicture(canvas: HTMLCanvasElement, shown: number) {
+/** Paints the chosen picture large on the monitor glass (a centred square on a dark screen), or the text message */
+function drawMonitorPicture(canvas: HTMLCanvasElement, shown: number, text = '') {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
   ctx.fillStyle = '#05080c';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  if (shown === MONITOR_TEXT_INDEX) {
+    const message = text.trim().slice(0, 16) || 'HELLO';
+    ctx.fillStyle = '#7dffb2';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `bold ${Math.floor(canvas.height * (message.length > 8 ? 0.22 : 0.36))}px sans-serif`;
+    ctx.fillText(message, canvas.width / 2, canvas.height / 2);
+    return;
+  }
   const picture = shown >= 0 ? PICTURE_SCREEN_PICTURES[shown] : undefined;
   if (!picture) return;
   const cell = canvas.height / 8;
@@ -1045,7 +1058,7 @@ export function buildComponentVisual(
       glare.position.set(0, 0.72, 0.038);
       localDisposables.push(bezelMat, monitorTex, glassMat, glareTex, glareMat);
       group.add(neck, backShell, bezel, glass, glare);
-      monitor = { canvas, tex: monitorTex, mat: glassMat, shown: -1 };
+      monitor = { canvas, tex: monitorTex, mat: glassMat, shown: -1, text: '' };
       break;
     }
 
@@ -1764,12 +1777,14 @@ export function updateComponentVisual(
     }
   }
 
-  // Monitor 16:9: paint the chosen picture on the glass (only when it changes)
+  // Monitor 16:9: paint the chosen picture or text on the glass (only when it changes)
   if (vis.monitor) {
     const shown = active ? (simOut?.pictureShown ?? -1) : -1;
-    if (shown !== vis.monitor.shown) {
+    const text = comp.screenText ?? '';
+    if (shown !== vis.monitor.shown || (shown === MONITOR_TEXT_INDEX && text !== vis.monitor.text)) {
       vis.monitor.shown = shown;
-      drawMonitorPicture(vis.monitor.canvas, shown);
+      vis.monitor.text = text;
+      drawMonitorPicture(vis.monitor.canvas, shown, text);
       vis.monitor.tex.needsUpdate = true;
       vis.monitor.mat.emissiveIntensity = shown >= 0 ? 0.6 : 0;
     }

@@ -984,3 +984,36 @@ test('Small Computer preset shows the picture of each menu button and stays dark
     assert.equal(sim.shortCircuit, false);
   });
 });
+
+test('Small Computer button 5 shows the text message on the monitor', () => {
+  const preset = CIRCUIT_PRESETS.find((p) => p.id === 'small_computer')!;
+  const comps = preset.components.map((c) => ({ ...c, switchOn: c.id === 'SC_M5' ? true : c.switchOn }));
+  const sim = solveCircuit(comps, preset.wires, true);
+  assert.equal(sim.components['SC_MON'].pictureShown, 4);
+  assert.equal(sim.components['SC_MON'].active, true);
+  assert.equal(comps.some((c) => c.burned), false);
+  assert.equal(sim.shortCircuit, false);
+});
+
+test('Monitor Text pin shows text, and a picture pin still wins over it', () => {
+  const textOnly = pictureCircuit([{ pin: 'pick5', on: true }], true, 'monitor_16_9');
+  const textSim = solveCircuit(textOnly.comps, textOnly.wires, true);
+  assert.equal(textSim.components['screen'].pictureShown, 4);
+
+  const both = pictureCircuit(
+    [
+      { pin: 'pick2', on: true },
+      { pin: 'pick5', on: true },
+    ],
+    true,
+    'monitor_16_9'
+  );
+  const bothSim = solveCircuit(both.comps, both.wires, true);
+  assert.equal(bothSim.components['screen'].pictureShown, 1);
+});
+
+test('Picture Screen has no Text pin', () => {
+  const { comps, wires } = pictureCircuit([{ pin: 'pick5', on: true }], true, 'picture_screen');
+  const sim = solveCircuit(comps, wires, true);
+  assert.equal(sim.components['screen'].pictureShown, -1);
+});

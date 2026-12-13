@@ -2182,8 +2182,8 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = [
   },
   {
     id: 'small_computer',
-    name: 'Small Computer (Picture Menu)',
-    description: 'A small computer with a power switch and four menu buttons. Press a menu button to show a picture on the widescreen monitor: Heart, Smiley, Tick or Arrow.',
+    name: 'Small Computer (Picture and Text Menu)',
+    description: 'A small computer with a power switch and five menu buttons. Press buttons 1 to 4 to show a picture on the widescreen monitor (Heart, Smiley, Tick or Arrow). Press button 5 to show a text message on the screen.',
     components: [
       {
         id: 'SC_PB',
@@ -2246,6 +2246,7 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = [
         x: 1,
         z: 0,
         rotationY: 0,
+        screenText: 'HELLO',
         voltage: 3,
         resistance: 100,
         color: '#38bdf8',
@@ -2329,6 +2330,24 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = [
         burned: false,
         storedVoltage: 0,
       },
+      {
+        id: 'SC_M5',
+        type: 'switch_spst',
+        name: 'Menu Button 5 (Text)',
+        x: 2,
+        z: 4,
+        rotationY: 0,
+        voltage: 12,
+        resistance: 100,
+        color: '#38bdf8',
+        switchOn: false,
+        dpdtState: false,
+        pressed: false,
+        potPosition: 0.5,
+        sensorValue: 0.75,
+        burned: false,
+        storedVoltage: 0,
+      },
     ],
     wires: [
       { id: 'sc_w1', fromCompId: 'SC_PB', fromPinId: 'pos', toCompId: 'SC_PWR', toPinId: 'in', color: 'red' },
@@ -2343,6 +2362,8 @@ export const CIRCUIT_PRESETS: CircuitPreset[] = [
       { id: 'sc_w10', fromCompId: 'SC_M3', fromPinId: 'out', toCompId: 'SC_MON', toPinId: 'pick3', color: 'blue' },
       { id: 'sc_w11', fromCompId: 'SC_PWR', fromPinId: 'out', toCompId: 'SC_M4', toPinId: 'in', color: 'yellow' },
       { id: 'sc_w12', fromCompId: 'SC_M4', fromPinId: 'out', toCompId: 'SC_MON', toPinId: 'pick4', color: 'blue' },
+      { id: 'sc_w13', fromCompId: 'SC_PWR', fromPinId: 'out', toCompId: 'SC_M5', toPinId: 'in', color: 'yellow' },
+      { id: 'sc_w14', fromCompId: 'SC_M5', fromPinId: 'out', toCompId: 'SC_MON', toPinId: 'pick5', color: 'blue' },
     ],
   },
 ];
